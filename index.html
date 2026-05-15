@@ -1,0 +1,3970 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dashboard Completo - Venda Diária</title>
+<!-- Carregamento resiliente do SheetJS. Se o bundle Pro estiver disponível, ele pode ser carregado antes deste bloco. -->
+<script>
+window.__sheetjsUrls = [
+  'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js',
+  'https://unpkg.com/xlsx@0.18.5/dist/xlsx.full.min.js',
+  'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js'
+];
+window.__sheetjsReady = false;
+window.__sheetjsLoadError = '';
+(function loadSheetJSImport(index){
+  if(typeof window.XLSX !== 'undefined'){
+    window.__sheetjsReady = true;
+    return;
+  }
+  if(index >= window.__sheetjsUrls.length){
+    window.__sheetjsLoadError = 'Não foi possível carregar a biblioteca SheetJS.';
+    return;
+  }
+  const script = document.createElement('script');
+  script.src = window.__sheetjsUrls[index];
+  script.async = false;
+  script.onload = () => {
+    window.__sheetjsReady = typeof window.XLSX !== 'undefined';
+    if(!window.__sheetjsReady) loadSheetJSImport(index + 1);
+  };
+  script.onerror = () => loadSheetJSImport(index + 1);
+  document.head.appendChild(script);
+})(0);
+</script>
+<script>
+
+document.addEventListener('keydown', (e)=>{
+  if(e.key !== 'Escape') return;
+  ['storeViewerOverlay','storeCardsOverlay','storeMessageOverlay','kpiOverlay'].forEach(id=>{
+    const el = byId(id);
+    if(el) el.style.display = 'none';
+  });
+});
+
+function atualizarTituloComData(){
+  const el = document.getElementById('tituloRelatorio');
+  if(!el) return;
+
+  const data = new Date();
+  data.setDate(data.getDate() - 1);
+
+  const dataFormatada = data.toLocaleDateString('pt-BR');
+  el.textContent = `Resultado por loja - ${dataFormatada}`;
+}
+
+atualizarTituloComData();
+
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+<script>
+function atualizarTituloComData(){
+  const el = document.getElementById('tituloRelatorio');
+  if(!el) return;
+
+  const data = new Date();
+  data.setDate(data.getDate() - 1);
+
+  const dataFormatada = data.toLocaleDateString('pt-BR');
+  el.textContent = `Resultado por loja - ${dataFormatada}`;
+}
+
+atualizarTituloComData();
+
+</script>
+<style>
+  :root{
+    --bg:#0b1020; --panel:#121a2d; --panel2:#18233b; --line:rgba(255,255,255,.08); --txt:#edf4ff; --muted:#9fb0cf;
+    --red:#ff6b6b; --yellow:#ffcb57; --green:#21d08a; --blue:#4ea8ff; --purple:#9b7cff; --cyan:#4dd7ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,Segoe UI,Arial,sans-serif;background:
+      radial-gradient(circle at top right, rgba(78,168,255,.12), transparent 22%),
+      radial-gradient(circle at top left, rgba(155,124,255,.10), transparent 24%),
+      var(--bg); color:var(--txt)}
+  .wrap{max-width:1700px;margin:0 auto;padding:22px}
+  .top{display:grid;grid-template-columns:1.2fr .8fr;gap:18px}
+  .panel,.hero,.card{background:linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.015));border:1px solid var(--line);border-radius:22px;box-shadow:0 14px 40px rgba(0,0,0,.28)}
+  .hero{padding:24px}
+  h1{margin:0 0 8px;font-size:32px}
+  .sub{color:var(--muted);line-height:1.5}
+  .hero .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}
+  .upload{padding:20px;text-align:center;border:2px dashed rgba(255,255,255,.12);background:rgba(255,255,255,.025);border-radius:18px}
+  .upload.drag{border-color:var(--blue);background:rgba(78,168,255,.08)}
+  .btn{appearance:none;border:0;cursor:pointer;background:linear-gradient(90deg,var(--blue),var(--purple));color:#fff;padding:12px 18px;border-radius:12px;font-weight:800}
+  .btn.sec{background:rgba(255,255,255,.04);border:1px solid var(--line)}
+  input[type=file]{display:none}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  .status{font-size:13px;color:var(--muted);margin-top:12px}
+  .filters{display:grid;grid-template-columns:repeat(7,minmax(140px,1fr));gap:14px;margin:18px 0}
+  .f{background:rgba(255,255,255,.03);border:1px solid var(--line);padding:12px;border-radius:16px}
+  .f label{display:block;margin-bottom:6px;color:var(--muted);font-size:12px}
+  .f select,.f input{width:100%;background:#0f1729;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;outline:none}
+  .cards{display:grid;grid-template-columns:repeat(8,minmax(150px,1fr));gap:14px;margin-bottom:18px}
+  .card{padding:18px;position:relative;overflow:hidden;min-height:138px;display:flex;flex-direction:column;justify-content:space-between}
+  .card::after{content:"";position:absolute;width:110px;height:110px;top:-30px;right:-30px;background:radial-gradient(circle,rgba(255,255,255,.08),transparent 70%)}
+  .label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px}
+  .value{font-size:clamp(20px,2.2vw,34px);font-weight:900;line-height:1.08;word-break:break-word;overflow-wrap:anywhere}
+  .mini{font-size:13px;color:var(--muted);margin-top:6px;line-height:1.35}
+  .k-blue{box-shadow:inset 0 0 0 1px rgba(78,168,255,.18)} .k-red{box-shadow:inset 0 0 0 1px rgba(255,107,107,.22)}
+  .k-yellow{box-shadow:inset 0 0 0 1px rgba(255,203,87,.22)} .k-green{box-shadow:inset 0 0 0 1px rgba(33,208,138,.18)}
+  .k-purple{box-shadow:inset 0 0 0 1px rgba(155,124,255,.18)} .k-cyan{box-shadow:inset 0 0 0 1px rgba(77,215,255,.18)}
+  .grid3,.grid2{display:grid;gap:18px;margin-bottom:18px}
+  .grid3{grid-template-columns:1fr 1fr 1.1fr}
+  .grid2{grid-template-columns:1fr 1fr}
+  .tbl{padding:16px}
+  .tbl h3{margin:0 0 4px}
+  .tbl p{margin:0 0 12px;color:var(--muted);font-size:13px}
+  .chart{height:320px}
+  .scroll{max-height:600px;overflow:auto;border:1px solid var(--line);border-radius:16px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left}
+  th{position:sticky;top:0;background:#121a2d;color:var(--muted);font-size:12px;z-index:1}
+  tbody tr:hover{background:rgba(255,255,255,.03)}
+  .tag{display:inline-block;padding:4px 8px;border-radius:999px;font-size:11px;font-weight:800;letter-spacing:.04em}
+  .neg{background:rgba(255,107,107,.14);color:#ffc2c2;border:1px solid rgba(255,107,107,.22)}
+  .low{background:rgba(255,203,87,.14);color:#ffe7a8;border:1px solid rgba(255,203,87,.22)}
+  .ok{background:rgba(33,208,138,.14);color:#b7f1d6;border:1px solid rgba(33,208,138,.22)}
+  .offer{background:rgba(155,124,255,.14);color:#dccfff;border:1px solid rgba(155,124,255,.22)}
+  .normal{background:rgba(78,168,255,.14);color:#c4e2ff;border:1px solid rgba(78,168,255,.22)}
+  .note{font-size:12px;color:var(--muted);margin-top:8px}
+
+  .card.clickable{cursor:pointer;transition:transform .18s ease, box-shadow .18s ease, border-color .18s ease}
+  .card.clickable:hover{transform:translateY(-2px);box-shadow:0 18px 42px rgba(0,0,0,.34);border-color:rgba(255,255,255,.16)}
+  .card.clickable:active{transform:translateY(0)}
+
+  .kpi-overlay{position:fixed;inset:0;background:rgba(5,8,20,.94);z-index:10002;display:none;align-items:center;justify-content:center;padding:18px}
+  .kpi-box{width:min(96vw,1700px);height:min(94vh,980px);background:linear-gradient(180deg,#10192d,#0d1530);border:1px solid var(--line);border-radius:22px;display:flex;flex-direction:column;overflow:hidden}
+  .kpi-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);gap:12px}
+  .kpi-head-left{display:flex;flex-direction:column;gap:4px}
+  .kpi-title{font-size:20px;font-weight:900;color:#edf4ff}
+  .kpi-subtitle{font-size:12px;color:var(--muted)}
+  .kpi-actions{display:flex;gap:10px;flex-wrap:wrap}
+  .kpi-body{padding:16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+  .kpi-summary{display:grid;grid-template-columns:repeat(4,minmax(180px,1fr));gap:12px}
+  .kpi-stat{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px;padding:12px}
+  .kpi-stat .k{display:block;font-size:12px;color:var(--muted);text-transform:uppercase;margin-bottom:4px}
+  .kpi-stat .v{display:block;font-size:20px;font-weight:900}
+  @media (max-width:900px){.kpi-summary{grid-template-columns:1fr 1fr}}
+  @media (max-width:1350px){.top,.grid3,.grid2{grid-template-columns:1fr}.cards{grid-template-columns:repeat(4,minmax(150px,1fr))}.filters{grid-template-columns:repeat(3,minmax(140px,1fr))}}
+  @media (max-width:760px){.cards,.filters{grid-template-columns:1fr} h1{font-size:24px}}
+
+  .store-tools{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:12px}
+  .viewer-overlay{position:fixed;inset:0;background:rgba(5,8,20,.92);z-index:9999;display:none;align-items:center;justify-content:center;padding:18px}
+  .viewer-box{width:min(98vw,1800px);height:min(96vh,980px);background:linear-gradient(180deg,#10192d,#0d1530);border:1px solid var(--line);border-radius:20px;display:flex;flex-direction:column;overflow:hidden}
+  .viewer-head{display:flex;justify-content:flex-end;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .viewer-title{display:none}
+  .viewer-body{flex:1;overflow:auto;padding:10px}
+  .viewer-fit-wrap{width:100%;height:100%;overflow:auto}
+  .viewer-columns{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+  .viewer-fit-inner{transform-origin:top left;width:100%}
+  .compact-table{width:100%;border-collapse:separate;border-spacing:8px 4px;font-size:15px}
+  .compact-table th,.compact-table td{padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.06);text-align:left;white-space:nowrap}
+  .compact-table th{background:#121a2d;color:var(--muted);font-size:14px}
+  .compact-table tfoot td{font-weight:900;border-top:2px solid rgba(255,255,255,.18);border-bottom:none;background:rgba(255,255,255,.06)}
+  .viewer-totalbar{display:grid;grid-template-columns:repeat(7,1fr);gap:12px;margin-top:16px}
+  .viewer-totalcard{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;padding:12px}
+  .viewer-totalcard .k{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;text-transform:uppercase}
+  .viewer-totalcard .v{display:block;font-size:18px;font-weight:900}
+
+
+
+  .cards-overlay{position:fixed;inset:0;background:rgba(5,8,20,.94);z-index:10000;display:none;align-items:center;justify-content:center;padding:18px}
+  .cards-box{width:min(98vw,1800px);height:min(96vh,980px);background:linear-gradient(180deg,#10192d,#0d1530);border:1px solid var(--line);border-radius:20px;display:flex;flex-direction:column;overflow:hidden}
+  .cards-head{display:flex;justify-content:flex-end;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+  .cards-body{flex:1;overflow:auto;padding:16px}
+  .store-cards-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .store-card{background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,.02));border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:0 10px 24px rgba(0,0,0,.22)}
+  .store-card h4{margin:0 0 12px;font-size:18px}
+  .store-metric{margin:8px 0}
+  .store-metric .k{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em}
+  .store-metric .v{display:block;font-size:20px;font-weight:900}
+
+
+  .message-overlay{position:fixed;inset:0;background:rgba(5,8,20,.94);z-index:10001;display:none;align-items:center;justify-content:center;padding:18px}
+  .message-box{width:min(92vw,900px);max-height:min(88vh,900px);background:linear-gradient(180deg,#10192d,#0d1530);border:1px solid var(--line);border-radius:20px;display:flex;flex-direction:column;overflow:hidden}
+  .message-head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);gap:12px}
+  .message-title{font-size:18px;font-weight:900;color:#edf4ff}
+  .message-actions{display:flex;gap:10px;flex-wrap:wrap}
+  .message-body{padding:16px;overflow:auto}
+  .message-text{width:100%;min-height:360px;background:#0f1729;color:var(--txt);border:1px solid var(--line);border-radius:14px;padding:14px;font:inherit;line-height:1.55;resize:vertical}
+
+  .navtabs .btn.active{background:linear-gradient(90deg,var(--blue),var(--purple));border-color:transparent;box-shadow:0 14px 30px rgba(78,168,255,.22)}
+  .filters-panel{padding:18px 18px 12px;margin:18px 0 20px;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.02))}
+  .filters-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+  .filters-panel-title{margin:0;font-size:18px}
+  .filters-panel-sub{margin:4px 0 0;color:var(--muted);font-size:13px;line-height:1.5}
+  .filters-apply-box{display:flex;gap:10px;flex-wrap:wrap}
+  .filter-status-row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;margin-top:8px}
+  .subtle-pill{display:inline-flex;align-items:center;gap:8px;padding:10px 12px;border-radius:999px;background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--muted);font-size:12px}
+  .active-filter-chips{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;flex:1}
+  .filter-chip{display:inline-flex;align-items:center;gap:6px;padding:7px 10px;border-radius:999px;background:rgba(78,168,255,.10);border:1px solid rgba(78,168,255,.2);color:#dcecff;font-size:12px;font-weight:700}
+  .filter-chip .k{color:#9fb0cf;font-weight:600}
+  .btn.needs-apply{box-shadow:0 0 0 2px rgba(255,203,87,.35),0 12px 26px rgba(0,0,0,.22)}
+  .mselect{position:relative}
+  .mselect-btn{width:100%;min-height:44px;border:1px solid var(--line);background:#0f1729;color:var(--txt);border-radius:12px;padding:10px 12px;text-align:left;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer}
+  .mselect-btn::after{content:'▾';color:var(--muted);font-size:13px;flex:0 0 auto}
+  .mselect.open .mselect-btn{border-color:rgba(78,168,255,.45);box-shadow:0 0 0 3px rgba(78,168,255,.12)}
+  .mselect-menu{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:80;display:none;background:linear-gradient(180deg,#131d33,#0e162b);border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 44px rgba(0,0,0,.38);padding:10px}
+  .mselect.open .mselect-menu{display:block}
+  .mselect-search-wrap{margin-bottom:8px}
+  .mselect-search{width:100%;background:#0b1223;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+  .mselect-actions{display:flex;gap:8px;margin-bottom:8px}
+  .mselect-mini{appearance:none;border:1px solid var(--line);background:rgba(255,255,255,.04);color:var(--txt);padding:7px 10px;border-radius:10px;cursor:pointer;font-size:12px;font-weight:800}
+  .mselect-list{max-height:260px;overflow:auto;padding-right:4px}
+  .mselect-option{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:10px;cursor:pointer;transition:background .12s ease}
+  .mselect-option:hover{background:rgba(255,255,255,.05)}
+  .mselect-option input{accent-color:#4ea8ff;width:16px;height:16px;margin:0}
+  .mselect-option span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mselect-empty{padding:10px;color:var(--muted);font-size:12px}
+  @media (max-width:900px){.filters-panel-head,.filter-status-row{flex-direction:column;align-items:stretch}.active-filter-chips{justify-content:flex-start}}
+
+
+  .upload-rich{padding:0;border-style:solid;overflow:hidden;position:relative}
+  .upload-rich::before{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(78,168,255,.16),rgba(155,124,255,.12),rgba(33,208,138,.10));pointer-events:none}
+  .upload-shell{position:relative;padding:20px;display:flex;flex-direction:column;gap:14px;text-align:left}
+  .upload-topline{display:flex;gap:14px;align-items:flex-start}
+  .upload-mark{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:linear-gradient(135deg,rgba(78,168,255,.22),rgba(155,124,255,.24));font-size:24px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+  .upload-title{font-size:20px;font-weight:900;line-height:1.15;margin-bottom:4px}
+  .upload-subtitle{font-size:13px;color:var(--muted);line-height:1.5}
+  .upload-pills{display:flex;flex-wrap:wrap;gap:8px}
+  .upload-pill{display:inline-flex;align-items:center;padding:7px 10px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);font-size:11px;font-weight:800;letter-spacing:.04em;color:#dfeaff}
+  .upload-dropcopy{font-size:16px;font-weight:800;color:#fff}
+  .upload-actions-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .upload-helper{font-size:12px;color:var(--muted)}
+  .import-progress-track{height:10px;border-radius:999px;background:rgba(255,255,255,.06);overflow:hidden;border:1px solid rgba(255,255,255,.08)}
+  .import-progress-track span{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cyan),var(--blue),var(--purple));border-radius:inherit;transition:width .28s ease}
+  .import-meta-grid{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:10px}
+  .import-meta-card{background:rgba(8,14,30,.46);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:12px;min-height:82px}
+  .import-meta-card .k{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px}
+  .import-meta-card .v{display:block;font-size:16px;font-weight:900;color:#fff;line-height:1.25;word-break:break-word}
+  .import-sheet-list{display:flex;flex-wrap:wrap;gap:8px;font-size:12px;color:var(--muted)}
+  .import-sheet-badge{display:inline-flex;align-items:center;padding:6px 10px;border-radius:999px;background:rgba(78,168,255,.10);border:1px solid rgba(78,168,255,.18);color:#d9ebff;font-weight:700}
+  .status{padding:12px 14px;border-radius:14px;border:1px solid transparent;background:rgba(255,255,255,.03)}
+  .status-info{color:#d9ecff;background:rgba(78,168,255,.08);border-color:rgba(78,168,255,.20)}
+  .status-success{color:#d7ffe9;background:rgba(33,208,138,.08);border-color:rgba(33,208,138,.20)}
+  .status-error{color:#ffd6d6;background:rgba(255,107,107,.10);border-color:rgba(255,107,107,.20)}
+  .status-warn{color:#ffeab7;background:rgba(255,203,87,.10);border-color:rgba(255,203,87,.20)}
+
+  .export-panel{display:flex;flex-direction:column;gap:14px}
+  .export-panel-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+  .sheetjs-mode-badge{display:inline-flex;align-items:center;padding:8px 12px;border-radius:999px;background:rgba(155,124,255,.12);border:1px solid rgba(155,124,255,.24);color:#e4d7ff;font-size:12px;font-weight:900;letter-spacing:.03em}
+  .export-snapshot-grid{display:grid;grid-template-columns:repeat(2,minmax(150px,1fr));gap:10px}
+  .export-snapshot-card{background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:16px;padding:12px}
+  .export-snapshot-card .k{display:block;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+  .export-snapshot-card .v{display:block;font-size:16px;font-weight:900;line-height:1.25}
+  .export-hub-grid{display:grid;grid-template-columns:repeat(2,minmax(180px,1fr));gap:10px}
+  .export-card-btn{appearance:none;border:1px solid rgba(255,255,255,.08);background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.02));color:#fff;border-radius:18px;padding:14px;text-align:left;display:flex;flex-direction:column;gap:8px;cursor:pointer;transition:transform .16s ease, box-shadow .16s ease, border-color .16s ease}
+  .export-card-btn:hover{transform:translateY(-1px);border-color:rgba(78,168,255,.28);box-shadow:0 16px 32px rgba(0,0,0,.22)}
+  .export-card-btn:disabled{opacity:.45;cursor:not-allowed;transform:none;box-shadow:none}
+  .export-card-btn .t{font-size:14px;font-weight:900}
+  .export-card-btn .s{font-size:12px;color:var(--muted);line-height:1.45}
+  .export-divider{height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.14),transparent);margin-top:2px}
+  .export-mini-title{margin:0;font-size:15px}
+
+  @media (max-width:900px){
+    .import-meta-grid,.export-hub-grid,.export-snapshot-grid{grid-template-columns:1fr 1fr}
+  }
+  @media (max-width:640px){
+    .import-meta-grid,.export-hub-grid,.export-snapshot-grid{grid-template-columns:1fr}
+    .upload-topline{flex-direction:column}
+  }
+
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="navtabs" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">
+    <button class="btn tabbtn active" id="tabPrincipalBtn" type="button">Página principal</button>
+    <button class="btn sec tabbtn" id="tabLojasBtn" type="button">Análise de lojas</button>
+    <button class="btn sec tabbtn" id="tabAbcBtn" type="button">Curva ABC</button>
+    <button class="btn sec tabbtn" id="tabOportunidadeBtn" type="button">Oportunidade de margem</button>
+  </div>
+  <div id="pagePrincipal">
+
+  <div class="top">
+    <div class="hero">
+      <h1>Dashboard Completo de Venda Diária</h1>
+      <div class="sub">
+        Cruza automaticamente as abas <b>VENDA</b> e <b>CADASTRO</b> pelo <b>COD_PRODUTO</b>.
+        Traz filtros por comprador, empresa e níveis 1 a 4, análise de produtos negativos,
+        análise de oferta, produtos em linha e gráficos gerenciais.
+      </div>
+      <div class="row">
+        <label class="upload upload-rich" id="dropZone" style="flex:1;min-width:280px">
+          <input type="file" id="fileInput" accept=".xlsx,.xls" />
+          <div class="upload-shell">
+            <div class="upload-topline">
+              <div class="upload-mark">📊</div>
+              <div>
+                <div class="upload-title">Importação inteligente da base</div>
+                <div class="upload-subtitle">Leitura automática das abas VENDA e CADASTRO com consolidação para dashboard.</div>
+              </div>
+            </div>
+
+            <div class="upload-pills">
+              <span class="upload-pill">VENDA + CADASTRO</span>
+              <span class="upload-pill">Leitura automática</span>
+              <span class="upload-pill" id="sheetjsImportBadge">SheetJS Pro-ready</span>
+            </div>
+
+            <div class="upload-dropcopy">Clique, solte o arquivo aqui ou use o botão abaixo.</div>
+            <div class="sub">O módulo valida o arquivo, identifica as abas e organiza a base antes de renderizar os gráficos.</div>
+
+            <div class="upload-actions-row">
+              <span class="btn" id="importTriggerBtn">Selecionar planilha</span>
+              <span class="upload-helper">Aceita .xlsx e .xls</span>
+            </div>
+
+            <div class="import-progress-track" aria-hidden="true"><span id="importProgressBar"></span></div>
+
+            <div class="import-meta-grid">
+              <div class="import-meta-card">
+                <span class="k">Arquivo</span>
+                <strong class="v" id="importMetaFile">Nenhum arquivo</strong>
+              </div>
+              <div class="import-meta-card">
+                <span class="k">Abas</span>
+                <strong class="v" id="importMetaSheets">-</strong>
+              </div>
+              <div class="import-meta-card">
+                <span class="k">Linhas lidas</span>
+                <strong class="v" id="importMetaRows">0</strong>
+              </div>
+              <div class="import-meta-card">
+                <span class="k">Consolidadas</span>
+                <strong class="v" id="importMetaConsolidated">0</strong>
+              </div>
+            </div>
+
+            <div class="import-sheet-list" id="importSheetList">Nenhuma aba identificada.</div>
+          </div>
+        </label>
+      </div>
+      <div class="toolbar">
+        <button class="btn sec" id="clearFilters">Limpar filtros</button>
+        <button class="btn sec" id="exportFiltered">Exportar filtro atual</button>
+        <button class="btn sec" id="exportNegByBuyer">Exportar negativos por comprador</button>
+      </div>
+      <div class="status status-info" id="fileStatus">Nenhum arquivo importado.</div>
+    </div>
+
+    <div class="panel tbl export-panel">
+      <div class="export-panel-head">
+        <div>
+          <h3>Central de exportação</h3>
+          <p>Pacotes mais organizados, com capa, colunas ajustadas e números formatados.</p>
+        </div>
+        <span class="sheetjs-mode-badge" id="sheetjsModeBadge">SheetJS Pro-ready</span>
+      </div>
+
+      <div class="export-snapshot-grid">
+        <div class="export-snapshot-card">
+          <span class="k">Filtro atual</span>
+          <strong class="v" id="exportHubFilterState">Sem base importada</strong>
+        </div>
+        <div class="export-snapshot-card">
+          <span class="k">Linhas prontas</span>
+          <strong class="v" id="exportHubRowsState">0 linhas</strong>
+        </div>
+      </div>
+
+      <div class="export-hub-grid">
+        <button class="export-card-btn" id="exportHubFiltered" type="button">
+          <span class="t">Exportar filtro atual</span>
+          <span class="s" id="exportHubFilteredMeta">0 linhas</span>
+        </button>
+        <button class="export-card-btn" id="exportHubNegatives" type="button">
+          <span class="t">Negativos por comprador</span>
+          <span class="s" id="exportHubNegativesMeta">0 itens negativos</span>
+        </button>
+        <button class="export-card-btn" id="exportHubAbc" type="button">
+          <span class="t">Curva ABC</span>
+          <span class="s" id="exportHubAbcMeta">A, B e C em abas</span>
+        </button>
+        <button class="export-card-btn" id="exportHubOpp" type="button">
+          <span class="t">Oportunidade de margem</span>
+          <span class="s" id="exportHubOppMeta">Disponível com margem ideal</span>
+        </button>
+      </div>
+
+      <div class="export-divider"></div>
+      <h4 class="export-mini-title">Resumo executivo</h4>
+      <div id="summaryBox" class="sub" style="line-height:1.8"></div>
+      <div class="note">Produtos negativos = margem abaixo de 0%. Baixa margem = de 0% até abaixo de 10%. Mesmo sem a biblioteca SheetJS, a exportação agora gera um arquivo .xlsx offline compatível com Excel.</div>
+    </div>
+  </div>
+
+  <div class="filters-panel panel">
+    <div class="filters-panel-head">
+      <div>
+        <h3 class="filters-panel-title">Filtros inteligentes</h3>
+        <p class="filters-panel-sub">Agora você pode selecionar somente o que deseja ver em cada campo. Para deixar o relatório mais rápido, a atualização acontece apenas ao clicar em <b>Aplicar filtros</b>.</p>
+      </div>
+      <div class="filters-apply-box">
+        <button class="btn" id="applyFiltersBtn" type="button">Aplicar filtros</button>
+        <button class="btn sec" id="clearFiltersInline" type="button">Limpar seleção</button>
+      </div>
+    </div>
+
+    <div class="filters">
+      <div class="f"><label>Comprador</label><div class="mselect" id="fCompradorWrap"><button class="mselect-btn" id="fCompradorBtn" type="button">Todos</button><div class="mselect-menu" id="fCompradorMenu"><div class="mselect-search-wrap"><input class="mselect-search" id="fCompradorSearch" type="text" placeholder="Buscar comprador..." /></div><div class="mselect-actions"><button class="mselect-mini" data-multi-action="all" data-target="fComprador" type="button">Todos</button><button class="mselect-mini" data-multi-action="clear" data-target="fComprador" type="button">Limpar</button></div><div class="mselect-list" id="fCompradorList"></div></div></div></div>
+      <div class="f"><label>Empresa</label><div class="mselect" id="fEmpresaWrap"><button class="mselect-btn" id="fEmpresaBtn" type="button">Todos</button><div class="mselect-menu" id="fEmpresaMenu"><div class="mselect-search-wrap"><input class="mselect-search" id="fEmpresaSearch" type="text" placeholder="Buscar empresa..." /></div><div class="mselect-actions"><button class="mselect-mini" data-multi-action="all" data-target="fEmpresa" type="button">Todos</button><button class="mselect-mini" data-multi-action="clear" data-target="fEmpresa" type="button">Limpar</button></div><div class="mselect-list" id="fEmpresaList"></div></div></div></div>
+      <div class="f"><label>Nível 1</label><div class="mselect" id="fNivel1Wrap"><button class="mselect-btn" id="fNivel1Btn" type="button">Todos</button><div class="mselect-menu" id="fNivel1Menu"><div class="mselect-search-wrap"><input class="mselect-search" id="fNivel1Search" type="text" placeholder="Buscar nível 1..." /></div><div class="mselect-actions"><button class="mselect-mini" data-multi-action="all" data-target="fNivel1" type="button">Todos</button><button class="mselect-mini" data-multi-action="clear" data-target="fNivel1" type="button">Limpar</button></div><div class="mselect-list" id="fNivel1List"></div></div></div></div>
+      <div class="f"><label>Nível 2</label><div class="mselect" id="fNivel2Wrap"><button class="mselect-btn" id="fNivel2Btn" type="button">Todos</button><div class="mselect-menu" id="fNivel2Menu"><div class="mselect-search-wrap"><input class="mselect-search" id="fNivel2Search" type="text" placeholder="Buscar nível 2..." /></div><div class="mselect-actions"><button class="mselect-mini" data-multi-action="all" data-target="fNivel2" type="button">Todos</button><button class="mselect-mini" data-multi-action="clear" data-target="fNivel2" type="button">Limpar</button></div><div class="mselect-list" id="fNivel2List"></div></div></div></div>
+      <div class="f"><label>Nível 3</label><div class="mselect" id="fNivel3Wrap"><button class="mselect-btn" id="fNivel3Btn" type="button">Todos</button><div class="mselect-menu" id="fNivel3Menu"><div class="mselect-search-wrap"><input class="mselect-search" id="fNivel3Search" type="text" placeholder="Buscar nível 3..." /></div><div class="mselect-actions"><button class="mselect-mini" data-multi-action="all" data-target="fNivel3" type="button">Todos</button><button class="mselect-mini" data-multi-action="clear" data-target="fNivel3" type="button">Limpar</button></div><div class="mselect-list" id="fNivel3List"></div></div></div></div>
+      <div class="f"><label>Nível 4</label><div class="mselect" id="fNivel4Wrap"><button class="mselect-btn" id="fNivel4Btn" type="button">Todos</button><div class="mselect-menu" id="fNivel4Menu"><div class="mselect-search-wrap"><input class="mselect-search" id="fNivel4Search" type="text" placeholder="Buscar nível 4..." /></div><div class="mselect-actions"><button class="mselect-mini" data-multi-action="all" data-target="fNivel4" type="button">Todos</button><button class="mselect-mini" data-multi-action="clear" data-target="fNivel4" type="button">Limpar</button></div><div class="mselect-list" id="fNivel4List"></div></div></div></div>
+      <div class="f"><label>Busca por produto / código</label><input id="searchText" type="text" placeholder="Digite parte do nome ou código e clique em aplicar" /></div>
+    </div>
+
+    <div class="filters" style="margin-top:0">
+      <div class="f"><label>Tipo da venda</label><select id="fOferta"><option value="Todos">Todos</option><option value="Oferta">Somente oferta</option><option value="Normal">Somente fora de oferta</option></select></div>
+      <div class="f"><label>Saúde da margem</label><select id="fMargem"><option value="Todos">Todos</option><option value="Negativo">Somente negativo</option><option value="Baixa">Somente abaixo de 10%</option><option value="Saudavel">Somente saudável</option></select></div>
+      <div class="f"><label>Ordenar produtos</label><select id="fOrdenacao"><option value="venda_desc">Maior venda</option><option value="margem_asc">Pior margem</option><option value="particip_desc">Maior participação</option><option value="lucro_asc">Pior lucro</option></select></div>
+      <div class="f"><label>Filtro rápido</label><select id="fTop"><option value="Todos">Todos</option><option value="Top100">Top 100 produtos</option><option value="Top300">Top 300 produtos</option><option value="Criticos">Somente críticos</option></select></div>
+      <div class="f"><label>Itens de oferta</label><div class="sub" style="padding-top:10px">O dashboard considera oferta quando <b>Promoções Valor Venda &gt; 0</b>.</div></div>
+      <div class="f"><label>Base usada</label><div class="sub" style="padding-top:10px">Aba 1: <b>VENDA</b><br>Aba 2: <b>CADASTRO</b></div></div>
+      <div class="f"><label>Ligação entre abas</label><div class="sub" style="padding-top:10px"><b>COD_PRODUTO</b></div></div>
+    </div>
+
+    <div class="filter-status-row">
+      <div class="subtle-pill" id="filterPerfHint">Selecione somente os recortes que deseja analisar para reduzir o volume carregado na tela.</div>
+      <div class="active-filter-chips" id="activeFilterChips"></div>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card k-blue clickable" id="cardVendaTotal" data-kpi="venda_total" title="Clique para ver os itens"><div class="label">Venda total</div><div class="value" id="kVenda">R$ 0,00</div><div class="mini" id="kLinhas">0 linhas</div></div>
+    <div class="card k-purple clickable" id="cardVendaOferta" data-kpi="venda_oferta" title="Clique para ver os itens"><div class="label">Venda em oferta</div><div class="value" id="kOferta">R$ 0,00</div><div class="mini" id="kOfertaPct">0,00% da venda</div></div>
+    <div class="card k-cyan clickable" id="cardVendaNormal" data-kpi="venda_normal" title="Clique para ver os itens"><div class="label">Venda fora de oferta</div><div class="value" id="kNormal">R$ 0,00</div><div class="mini" id="kNormalPct">0,00% da venda</div></div>
+    <div class="card k-red clickable" id="cardNegativos" data-kpi="negativos" title="Clique para ver os itens"><div class="label">Produtos negativos</div><div class="value" id="kNegativos">0</div><div class="mini" id="kNegativosVenda">R$ 0,00 em venda</div></div>
+    <div class="card k-yellow clickable" id="cardBaixa" data-kpi="baixa" title="Clique para ver os itens"><div class="label">Abaixo de 10%</div><div class="value" id="kBaixa">0</div><div class="mini" id="kBaixaVenda">R$ 0,00 em venda</div></div>
+    <div class="card k-yellow clickable" id="cardIdeal15" data-kpi="abaixo_15_ideal_maior" title="Clique para ver os itens"><div class="label">Abaixo de 15% x ideal &gt; 15%</div><div class="value" id="kIdeal15">0</div><div class="mini" id="kIdeal15Venda">R$ 0,00 em venda</div></div>
+    <div class="card k-green clickable" id="cardSaudaveis" data-kpi="saudaveis" title="Clique para ver os itens"><div class="label">Saudáveis</div><div class="value" id="kSaudaveis">0</div><div class="mini" id="kSaudaveisVenda">R$ 0,00 em venda</div></div>
+    <div class="card k-blue clickable" id="cardLucro" data-kpi="lucro_total" title="Clique para ver os itens"><div class="label">Lucro total</div><div class="value" id="kLucro">R$ 0,00</div><div class="mini">Soma do lucro do filtro aplicado</div></div>
+    <div class="card k-purple clickable" id="cardCriticos" data-kpi="criticos" title="Clique para ver os itens"><div class="label">Participação dos críticos</div><div class="value" id="kCriticosPct">0,00%</div><div class="mini">Negativos + abaixo de 10%</div></div>
+  </div>
+
+  <div class="grid3">
+    <div class="panel tbl">
+      <h3>Oferta x fora de oferta</h3>
+      <p>Mostra o peso da promoção na venda do filtro aplicado.</p>
+      <div class="chart"><canvas id="chartOferta"></canvas></div>
+    </div>
+    <div class="panel tbl">
+      <h3>Saúde da margem</h3>
+      <p>Distribuição dos produtos por faixa de margem.</p>
+      <div class="chart"><canvas id="chartMargem"></canvas></div>
+    </div>
+    <div class="panel tbl">
+      <h3>Top níveis / compradores</h3>
+      <p>Visão resumida do filtro.</p>
+      <div class="chart"><canvas id="chartNivel"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel tbl">
+      <h3>Produtos negativos</h3>
+      <p>Produtos com margem abaixo de 0%.</p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Código</th><th>Produto</th><th>Comprador</th><th>Empresa</th><th>N1</th><th>N2</th><th>N3</th><th>N4</th><th>Qtd</th><th>Venda</th><th>Lucro</th><th>Margem</th><th>Oferta</th><th>Particip.</th>
+            </tr>
+          </thead>
+          <tbody id="negBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel tbl">
+      <h3>Análise de oferta</h3>
+      <p>Produtos vendidos em oferta.</p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Código</th><th>Produto</th><th>Comprador</th><th>Empresa</th><th>N1</th><th>N2</th><th>N3</th><th>N4</th><th>Qtd</th><th>Venda</th><th>Venda Oferta</th><th>Lucro</th><th>Margem</th><th>Particip.</th>
+            </tr>
+          </thead>
+          <tbody id="offerBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel tbl">
+    <h3>Produtos em linha</h3>
+    <p>Retorno principal por produto, com todos os filtros aplicados.</p>
+    <div class="scroll" style="max-height:700px">
+      <table>
+        <thead>
+          <tr>
+            <th>Código</th><th>Produto</th><th>Comprador</th><th>Empresa</th><th>N1</th><th>N2</th><th>N3</th><th>N4</th><th>Qtd</th><th>Venda</th><th>Lucro</th><th>Margem</th><th>Oferta</th><th>Venda Oferta</th><th>Particip.</th><th>Status</th><th>Tipo</th>
+          </tr>
+        </thead>
+        <tbody id="lineBody"></tbody>
+      </table>
+    </div>
+    <div class="note" id="lineRenderInfo"></div>
+  </div>
+</div>
+
+<div id="pageLojas" style="display:none">
+  <div class="panel tbl" style="margin-bottom:18px">
+    <h3>Análise consolidada por loja</h3>
+    <p>Venda, margem, lucro e participação sobre o total das lojas no filtro atual.</p>
+    <div class="chart"><canvas id="chartLojasAnalise"></canvas></div>
+  </div>
+
+  <div class="panel tbl">
+    <h3>Resultado por loja</h3>
+    <p>Aqui entra a venda de todas as lojas com margem, lucro e participação.</p>
+    <div class="store-tools">
+      <button class="btn sec" id="fitStoresBtn" type="button">Visualizar todas na tela</button>
+      <button class="btn sec" id="cardsStoresBtn" type="button">Visualizar lojas em cartões</button>
+    </div>
+    <div class="scroll">
+      <table>
+        <thead>
+          <tr>
+            <th>Loja</th>
+            <th>Venda</th>
+            <th>Lucro</th>
+            <th>Margem %</th>
+            <th>Participação %</th>
+            <th>Qtd itens</th>
+            <th>Venda oferta</th>
+            <th>% oferta na loja</th>
+          </tr>
+        </thead>
+        <tbody id="storeBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<div id="pageCurvaABC" style="display:none">
+  <div class="panel tbl" style="margin-bottom:18px">
+    <h3>Curva ABC de venda</h3>
+    <p>Classificação dos produtos pela venda acumulada do filtro atual. Curva A até 70%, Curva B de 70% a 90% e Curva C no restante.</p>
+    <div class="cards" style="grid-template-columns:repeat(3,minmax(220px,1fr));margin-top:14px">
+      <div class="card k-blue clickable" id="cardCurvaA" data-kpi="abc_a" title="Clique para ver os itens da Curva A"><div class="label">Curva A</div><div class="value" id="kCurvaAItens">0</div><div class="mini" id="kCurvaAVenda">R$ 0,00 em venda</div></div>
+      <div class="card k-purple clickable" id="cardCurvaB" data-kpi="abc_b" title="Clique para ver os itens da Curva B"><div class="label">Curva B</div><div class="value" id="kCurvaBItens">0</div><div class="mini" id="kCurvaBVenda">R$ 0,00 em venda</div></div>
+      <div class="card k-cyan clickable" id="cardCurvaC" data-kpi="abc_c" title="Clique para ver os itens da Curva C"><div class="label">Curva C</div><div class="value" id="kCurvaCItens">0</div><div class="mini" id="kCurvaCVenda">R$ 0,00 em venda</div></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel tbl">
+      <h3>Participação por curva</h3>
+      <p>Venda consolidada por faixa da curva ABC.</p>
+      <div class="chart"><canvas id="chartCurvaABC"></canvas></div>
+    </div>
+
+    <div class="panel tbl">
+      <h3>Resumo da classificação</h3>
+      <p>Critério aplicado sobre a venda acumulada dos produtos.</p>
+      <div id="abcSummaryBox" class="sub" style="line-height:1.8"></div>
+      <div class="note">A classificação é recalculada automaticamente toda vez que você altera os filtros da base.</div>
+    </div>
+  </div>
+
+  <div class="panel tbl">
+    <div class="store-tools" style="margin-bottom:8px">
+      <button class="btn sec" id="exportAbcDataBtn" type="button">Exportar dados da curva ABC</button>
+    </div>
+    <h3>Itens da curva ABC</h3>
+    <p>Produtos ordenados por venda, com participação individual e percentual acumulado.</p>
+    <div class="scroll" style="max-height:700px">
+      <table>
+        <thead>
+          <tr>
+            <th>Curva</th><th>Código</th><th>Produto</th><th>Comprador</th><th>Empresa</th><th>N1</th><th>N2</th><th>N3</th><th>N4</th><th>Qtd</th><th>Venda</th><th>Lucro</th><th>Margem</th><th>Partic. venda</th><th>% acumulada</th><th>Tipo</th>
+          </tr>
+        </thead>
+        <tbody id="abcBody"></tbody>
+      </table>
+    </div>
+    <div class="note" id="abcRenderInfo"></div>
+  </div>
+</div>
+
+<div id="pageOportunidade" style="display:none">
+  <div class="panel tbl" style="margin-bottom:18px">
+    <div class="store-tools" style="margin-bottom:8px">
+      <button class="btn sec" id="exportOppDataBtn" type="button">Exportar oportunidade</button>
+    </div>
+    <h3>Oportunidade de margem</h3>
+    <p>Ranking do potencial de ganho com base na diferença entre a margem atual e a margem ideal da aba cadastro.</p>
+    <div class="cards" style="grid-template-columns:repeat(4,minmax(220px,1fr));margin-top:14px">
+      <div class="card k-green"><div class="label">Ganho potencial total</div><div class="value" id="kOppGanhoTotal">R$ 0,00</div><div class="mini" id="kOppItensComGanho">0 itens com oportunidade</div></div>
+      <div class="card k-blue"><div class="label">Curva A com oportunidade</div><div class="value" id="kOppCurvaAItens">0</div><div class="mini" id="kOppCurvaAGanho">R$ 0,00 de ganho potencial</div></div>
+      <div class="card k-purple"><div class="label">Curva A+B com oportunidade</div><div class="value" id="kOppCurvaABItens">0</div><div class="mini" id="kOppCurvaABGain">R$ 0,00 de ganho potencial</div></div>
+      <div class="card k-cyan"><div class="label">Itens em oferta com oportunidade</div><div class="value" id="kOppOfertaItens">0</div><div class="mini" id="kOppOfertaGain">R$ 0,00 de ganho potencial</div></div>
+    </div>
+    <div id="oppSummaryBox" class="sub" style="line-height:1.8;margin-top:10px"></div>
+    <div class="note">Ganho potencial = venda x diferença positiva entre margem ideal e margem atual. Quando a margem ideal não estiver disponível, esta aba fica apenas informativa.</div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel tbl">
+      <h3>Ganho potencial por comprador</h3>
+      <p>Mostra onde a recuperação de margem tende a trazer mais resultado financeiro.</p>
+      <div class="chart"><canvas id="chartOppBuyer"></canvas></div>
+    </div>
+    <div class="panel tbl">
+      <h3>Ganho potencial por loja</h3>
+      <p>Ajuda a enxergar onde a execução está pressionando mais a margem.</p>
+      <div class="chart"><canvas id="chartOppStore"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel tbl">
+      <h3>Top oportunidades por item</h3>
+      <p>Priorize os itens com maior ganho potencial, especialmente quando estiverem nas curvas A e B.</p>
+      <div class="scroll" style="max-height:700px">
+        <table>
+          <thead>
+            <tr>
+              <th>Ação</th><th>Curva</th><th>Código</th><th>Produto</th><th>Comprador</th><th>Empresa</th><th>Venda</th><th>Margem atual</th><th>Margem ideal</th><th>Gap pp</th><th>Ganho potencial</th><th>Tipo</th>
+            </tr>
+          </thead>
+          <tbody id="oppItemBody"></tbody>
+        </table>
+      </div>
+      <div class="note" id="oppItemRenderInfo"></div>
+    </div>
+
+    <div class="panel tbl">
+      <h3>Resumo por comprador</h3>
+      <p>Mostra onde focar a conversa de ajuste com mais impacto financeiro.</p>
+      <div class="scroll" style="max-height:700px">
+        <table>
+          <thead>
+            <tr>
+              <th>Comprador</th><th>Itens</th><th>Venda</th><th>Lucro atual</th><th>Margem atual</th><th>Ganho potencial</th><th>Margem projetada</th>
+            </tr>
+          </thead>
+          <tbody id="oppBuyerBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="panel tbl">
+      <h3>Resumo por nível 3</h3>
+      <p>Bom para identificar famílias com maior potencial de recuperação.</p>
+      <div class="scroll" style="max-height:700px">
+        <table>
+          <thead>
+            <tr>
+              <th>Nível 3</th><th>Itens</th><th>Venda</th><th>Lucro atual</th><th>Margem atual</th><th>Ganho potencial</th><th>Margem projetada</th>
+            </tr>
+          </thead>
+          <tbody id="oppNivelBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="panel tbl">
+      <h3>Resumo por loja</h3>
+      <p>Ajuda a validar se o problema está mais concentrado na operação ou no cadastro.</p>
+      <div class="scroll" style="max-height:700px">
+        <table>
+          <thead>
+            <tr>
+              <th>Loja</th><th>Itens</th><th>Venda</th><th>Lucro atual</th><th>Margem atual</th><th>Ganho potencial</th><th>Margem projetada</th>
+            </tr>
+          </thead>
+          <tbody id="oppStoreBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="kpi-overlay" id="kpiOverlay">
+  <div class="kpi-box">
+    <div class="kpi-head">
+      <div class="kpi-head-left">
+        <div class="kpi-title" id="kpiOverlayTitle">Itens do indicador</div>
+        <div class="kpi-subtitle" id="kpiOverlaySubtitle">Clique fora, pressione Esc ou use fechar para sair.</div>
+      </div>
+      <div class="kpi-actions">
+        <button class="btn sec" id="exportKpiItemsBtn" type="button">Exportar itens</button>
+        <button class="btn sec" id="closeKpiOverlayBtn" type="button">Fechar</button>
+      </div>
+    </div>
+    <div class="kpi-body">
+      <div class="kpi-summary" id="kpiOverlaySummary"></div>
+      <div class="scroll" style="max-height:none;flex:1">
+        <table>
+          <thead>
+            <tr>
+              <th>Código</th><th>Produto</th><th>Comprador</th><th>Empresa</th><th>N1</th><th>N2</th><th>N3</th><th>N4</th><th>Qtd</th><th>Venda</th><th>Lucro</th><th>Margem</th><th>Margem ideal</th><th>Venda Oferta</th><th>Particip.</th><th>Status</th><th>Tipo</th>
+            </tr>
+          </thead>
+          <tbody id="kpiOverlayBody"></tbody>
+        </table>
+      </div>
+      <div class="note" id="kpiRenderInfo"></div>
+    </div>
+  </div>
+</div>
+
+<div class="viewer-overlay" id="storeViewerOverlay">
+  <div class="viewer-box">
+    <div class="viewer-head" style="display:flex;justify-content:space-between;align-items:center">
+
+      <div style="display:flex;flex-direction:column">
+        <span id="tituloRelatorio" style="font-size:18px;font-weight:900;color:#edf4ff">
+          Resultado por loja
+        </span>
+        <span style="font-size:12px;color:#9fb0cf">
+          Visão consolidada das lojas no filtro aplicado
+        </span>
+      </div>
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button class="btn sec" id="autoMessageBtn" type="button">Mensagem automática</button>
+        <button class="btn sec" id="closeStoreViewer" type="button">Fechar</button>
+      </div>
+
+    </div>
+    <div class="viewer-body">
+      <div class="viewer-fit-wrap">
+        <div class="viewer-fit-inner">
+          <div class="viewer-columns">
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Loja</th>
+                  <th>Venda</th>
+                  <th>Lucro</th>
+                  <th>Margem %</th>
+                  <th>Participação %</th>
+                  <th>Qtd itens</th>
+                  <th>Ticket médio</th>
+                </tr>
+              </thead>
+              <tbody id="storeBodyViewerLeft"></tbody>
+            </table>
+
+            <table class="compact-table">
+              <thead>
+                <tr>
+                  <th>Loja</th>
+                  <th>Venda</th>
+                  <th>Lucro</th>
+                  <th>Margem %</th>
+                  <th>Participação %</th>
+                  <th>Qtd itens</th>
+                  <th>Ticket médio</th>
+                </tr>
+              </thead>
+              <tbody id="storeBodyViewerRight"></tbody>
+            </table>
+          </div>
+          <div class="viewer-totalbar" id="storeTotalViewer"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="cards-overlay" id="storeCardsOverlay">
+
+  <div class="cards-box">
+    <div class="cards-head">
+      <button class="btn sec" id="closeStoreCards" type="button">Fechar</button>
+    </div>
+    <div class="cards-body">
+      <div class="store-cards-grid" id="storeCardsGrid"></div>
+    </div>
+  </div>
+</div>
+
+
+<div class="message-overlay" id="storeMessageOverlay">
+  <div class="message-box">
+    <div class="message-head">
+      <div class="message-title">Mensagem automática - análise de lojas</div>
+      <div class="message-actions">
+        <button class="btn sec" id="copyStoreMessageBtn" type="button">Copiar mensagem</button>
+        <button class="btn sec" id="closeStoreMessageBtn" type="button">Fechar</button>
+      </div>
+    </div>
+    <div class="message-body">
+      <textarea class="message-text" id="storeMessageText" readonly></textarea>
+    </div>
+  </div>
+</div>
+
+<script>
+
+let base = [];
+let filteredRows = [];
+let charts = {};
+let currentResumo = null;
+let currentStoreRows = [];
+let margemIdealDisponivel = false;
+let margemIdealHeaderEncontrado = '';
+let rawBaseCount = 0;
+const tableRenderTokens = {};
+const TABLE_BATCH_SIZE = 240;
+const TABLE_RENDER_LIMITS = {
+  negBody: 400,
+  offerBody: 400,
+  lineBody: 1200,
+  abcBody: 1200,
+  oppItemBody: 1200,
+  oppBuyerBody: 400,
+  oppNivelBody: 400,
+  oppStoreBody: 400,
+  kpiOverlayBody: 1200,
+  storeBody: 300
+};
+const MULTI_FILTER_IDS = ['fComprador','fEmpresa','fNivel1','fNivel2','fNivel3','fNivel4'];
+const pendingMultiSelections = Object.fromEntries(MULTI_FILTER_IDS.map(id => [id, new Set()]));
+let currentActiveTab = 'principal';
+const dirtyViews = {principal:true, lojas:true, abc:true, oportunidade:true};
+const dataCache = {abcRows:null, abcResumo:null, oppRows:null, oppResumo:null};
+const XLSX = new Proxy({}, {
+  get(_target, prop){
+    const lib = window.XLSXPRO || window.XLSX || null;
+    if(!lib) return undefined;
+    const value = lib[prop];
+    return typeof value === 'function' ? value.bind(lib) : value;
+  },
+  set(_target, prop, value){
+    const lib = window.XLSXPRO || window.XLSX || null;
+    if(lib) lib[prop] = value;
+    return true;
+  },
+  has(_target, prop){
+    const lib = window.XLSXPRO || window.XLSX || null;
+    return !!lib && prop in lib;
+  }
+});
+let lastImportMeta = {
+  fileName: 'Nenhum arquivo',
+  sheetNames: [],
+  rawRows: 0,
+  consolidatedRows: 0,
+  vendaSheet: '-',
+  cadastroSheet: '-'
+};
+
+function invalidateDerivedData(){
+  currentResumo = null;
+  currentStoreRows = [];
+  dataCache.abcRows = null;
+  dataCache.abcResumo = null;
+  dataCache.oppRows = null;
+  dataCache.oppResumo = null;
+}
+function markAllViewsDirty(){
+  dirtyViews.principal = true;
+  dirtyViews.lojas = true;
+  dirtyViews.abc = true;
+  dirtyViews.oportunidade = true;
+}
+function markFiltersDirty(){
+  const btn = byId('applyFiltersBtn');
+  const hint = byId('filterPerfHint');
+  if(btn) btn.classList.add('needs-apply');
+  if(hint) hint.innerHTML = 'Há alterações pendentes nos filtros. Clique em <b>Aplicar filtros</b> para atualizar a análise.';
+}
+function clearFiltersDirty(){
+  const btn = byId('applyFiltersBtn');
+  const hint = byId('filterPerfHint');
+  if(btn) btn.classList.remove('needs-apply');
+  if(hint) hint.innerHTML = 'Selecione apenas os recortes que deseja ver. O relatório agora consolida a base e limita o carregamento visual para ficar bem mais rápido.';
+}
+
+function debounce(fn, wait=250){
+  let t;
+  return function(...args){
+    clearTimeout(t);
+    t = setTimeout(() => fn.apply(this, args), wait);
+  };
+}
+
+function scheduleChunkedTableRender(tbodyId, rows, rowBuilder, emptyHtml, infoId, batchSize = TABLE_BATCH_SIZE){
+  const tbody = byId(tbodyId);
+  const info = infoId ? byId(infoId) : null;
+  if(!tbody) return;
+  const token = (tableRenderTokens[tbodyId] || 0) + 1;
+  tableRenderTokens[tbodyId] = token;
+  tbody.innerHTML = '';
+  if(info) info.textContent = '';
+  if(!rows || !rows.length){
+    tbody.innerHTML = emptyHtml;
+    return;
+  }
+
+  const hardLimit = TABLE_RENDER_LIMITS[tbodyId] || 0;
+  const visibleRows = hardLimit && rows.length > hardLimit ? rows.slice(0, hardLimit) : rows;
+  const scheduleNext = window.requestIdleCallback
+    ? cb => window.requestIdleCallback(cb, {timeout: 60})
+    : cb => requestAnimationFrame(cb);
+
+  let index = 0;
+  function step(){
+    if(token !== tableRenderTokens[tbodyId]) return;
+    const end = Math.min(index + batchSize, visibleRows.length);
+    let chunkHtml = '';
+    for(let i=index; i<end; i++) chunkHtml += rowBuilder(visibleRows[i], i);
+    tbody.insertAdjacentHTML('beforeend', chunkHtml);
+    if(info){
+      if(end < visibleRows.length){
+        info.textContent = `Carregando linhas ${end.toLocaleString('pt-BR')} de ${visibleRows.length.toLocaleString('pt-BR')}...`;
+      }else if(visibleRows.length < rows.length){
+        info.textContent = `Mostrando as primeiras ${visibleRows.length.toLocaleString('pt-BR')} linhas de ${rows.length.toLocaleString('pt-BR')} para manter o relatório rápido. Use os filtros ou exporte para ver tudo.`;
+      }else{
+        info.textContent = `Total de ${rows.length.toLocaleString('pt-BR')} linhas carregadas.`;
+      }
+    }
+    index = end;
+    if(index < visibleRows.length){
+      scheduleNext(step);
+    }
+  }
+  scheduleNext(step);
+}
+
+const byId = id => document.getElementById(id);
+const money = n => (isFinite(n)?n:0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num = n => (isFinite(n)?n:0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const pct = n => `${(isFinite(n)?n:0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}%`;
+const esc = s => String(s ?? '').replace(/[&<>\"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));
+
+const compactBR = n => {
+  const v = Number(n) || 0;
+  if (Math.abs(v) >= 1000000) return `${(v/1000000).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} Mi`;
+  if (Math.abs(v) >= 1000) return `${(v/1000).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})} mil`;
+  return v.toLocaleString('pt-BR',{minimumFractionDigits:0,maximumFractionDigits:0});
+};
+const moneyMi = n => {
+  const v = Number(n) || 0;
+  if (Math.abs(v) >= 1000000) return `R$ ${(v/1000000).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})} Mi`;
+  if (Math.abs(v) >= 1000) return `R$ ${(v/1000).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})} mil`;
+  return money(v);
+};
+function truncateLabel(str, max=18){
+  const s = String(str || '');
+  return s.length > max ? s.slice(0, max-1) + '…' : s;
+}
+function showToast(msg){
+  try{ alert(msg); }catch(e){ console.log(msg); }
+}
+
+function getSheetJSImportMode(){
+  if(window.XLSXPRO) return 'SheetJS Pro';
+  if(window.XLSX) return 'SheetJS CE';
+  return 'Modo offline (.xlsx e exportação .xlsx nativa)';
+}
+function setImportProgress(value){
+  const el = byId('importProgressBar');
+  if(!el) return;
+  const safe = Math.max(0, Math.min(100, Number(value) || 0));
+  el.style.width = `${safe}%`;
+}
+function setImportState(type, text){
+  const el = byId('fileStatus');
+  if(!el) return;
+  el.className = `status status-${type}`;
+  el.innerHTML = text;
+}
+function renderImportMeta(meta = {}){
+  lastImportMeta = {...lastImportMeta, ...meta};
+  const fileEl = byId('importMetaFile');
+  const sheetsEl = byId('importMetaSheets');
+  const rowsEl = byId('importMetaRows');
+  const consEl = byId('importMetaConsolidated');
+  const listEl = byId('importSheetList');
+  const importBadge = byId('sheetjsImportBadge');
+  const modeBadge = byId('sheetjsModeBadge');
+  if(fileEl) fileEl.textContent = lastImportMeta.fileName || 'Nenhum arquivo';
+  if(sheetsEl) sheetsEl.textContent = lastImportMeta.sheetNames && lastImportMeta.sheetNames.length ? `${lastImportMeta.sheetNames.length} abas` : '-';
+  if(rowsEl) rowsEl.textContent = (Number(lastImportMeta.rawRows) || 0).toLocaleString('pt-BR');
+  if(consEl) consEl.textContent = (Number(lastImportMeta.consolidatedRows) || 0).toLocaleString('pt-BR');
+  if(listEl){
+    listEl.innerHTML = lastImportMeta.sheetNames && lastImportMeta.sheetNames.length
+      ? lastImportMeta.sheetNames.map(name => `<span class="import-sheet-badge">${esc(name)}</span>`).join('')
+      : 'Nenhuma aba identificada.';
+  }
+  const modeText = getSheetJSImportMode();
+  if(importBadge) importBadge.textContent = modeText;
+  if(modeBadge) modeBadge.textContent = modeText;
+}
+function currentTimestampBR(){
+  return new Date().toLocaleString('pt-BR');
+}
+function describeActiveFiltersText(){
+  const parts = [];
+  const labels = {fComprador:'Comprador', fEmpresa:'Empresa', fNivel1:'Nível 1', fNivel2:'Nível 2', fNivel3:'Nível 3', fNivel4:'Nível 4'};
+  MULTI_FILTER_IDS.forEach(id => {
+    const vals = getMultiSelectedValues(id);
+    if(vals.length) parts.push(`${labels[id]}: ${vals.length > 3 ? `${vals.length} selecionados` : vals.join(', ')}`);
+  });
+  [['fOferta','Tipo'],['fMargem','Margem'],['fTop','Rápido']].forEach(([id, label]) => {
+    const el = byId(id);
+    if(el && el.value && el.value !== 'Todos') parts.push(`${label}: ${el.options[el.selectedIndex].textContent}`);
+  });
+  const busca = byId('searchText') ? byId('searchText').value.trim() : '';
+  if(busca) parts.push(`Busca: ${busca}`);
+  return parts.length ? parts.join(' | ') : 'Sem filtros adicionais';
+}
+function exportHeaderLabel(key){
+  const map = {
+    codigo:'Código', produto:'Produto', comprador:'Comprador', empresa:'Empresa',
+    nivel1:'Nível 1', nivel2:'Nível 2', nivel3:'Nível 3', nivel4:'Nível 4',
+    quantidade:'Quantidade', venda:'Venda', lucro:'Lucro', margem:'Margem %',
+    margem_ideal:'Margem ideal %', margem_atual:'Margem atual %', lucro_atual:'Lucro atual',
+    gap_margem_pp:'Gap margem pp', ganho_potencial:'Ganho potencial', venda_oferta:'Venda oferta',
+    participacao:'Participação %', participacao_venda_pct:'Participação venda %', acumulado_pct:'Acumulado %',
+    curva_abc:'Curva ABC', oferta:'Oferta', tipo:'Tipo', acao:'Ação', grupo:'Grupo', itens:'Itens',
+    margem_projetada:'Margem projetada %', gap_medio_pp:'Gap médio pp', ticket_medio:'Ticket médio'
+  };
+  if(map[key]) return map[key];
+  return String(key || '')
+    .replace(/_/g, ' ')
+    .replace(/\w/g, m => m.toUpperCase());
+}
+function inferExportType(key, sampleValue){
+  const k = String(key || '').toLowerCase();
+  if(/margem|particip|acumulado|pct|percent|gap/.test(k)) return 'pct';
+  if(/venda|lucro|ganho|ticket|preco|preço|valor|custo/.test(k)) return 'money';
+  if(/quantidade|qtd|itens|linhas/.test(k)) return 'integer';
+  if(typeof sampleValue === 'number') return 'decimal';
+  return 'text';
+}
+function normalizeExportValue(value, type){
+  if(value === null || value === undefined || value === '') return '';
+  if(type === 'pct'){
+    const n = Number(value);
+    return isFinite(n) ? n / 100 : value;
+  }
+  if(type === 'integer' || type === 'money' || type === 'decimal'){
+    const n = Number(value);
+    return isFinite(n) ? n : value;
+  }
+  return value;
+}
+function widthDisplayValue(value, type){
+  if(value === null || value === undefined || value === '') return '';
+  if(type === 'pct') return pct(Number(value) || 0);
+  if(type === 'money') return money(Number(value) || 0);
+  if(type === 'integer') return Math.round(Number(value) || 0).toLocaleString('pt-BR');
+  if(type === 'decimal') return num(Number(value) || 0);
+  return String(value);
+}
+function calcExportColWidth(label, values, type){
+  const maxContent = values.reduce((w, val) => Math.max(w, String(widthDisplayValue(val, type)).length), String(label || '').length);
+  return Math.min(42, Math.max(12, maxContent + 2));
+}
+function maybeStyleCell(cell, style){
+  if(!cell || !style) return;
+  cell.s = style;
+}
+function buildExportSheet(rows, sheetTitle='Dados'){
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const sample = safeRows[0] || {};
+  const keys = Object.keys(sample);
+  const defs = keys.map(key => ({ key, label: exportHeaderLabel(key), type: inferExportType(key, sample[key]) }));
+  const aoa = [defs.map(d => d.label)];
+  safeRows.forEach(row => aoa.push(defs.map(d => normalizeExportValue(row[d.key], d.type))));
+  const ws = XLSX.utils.aoa_to_sheet(aoa.length ? aoa : [[sheetTitle]]);
+  if(defs.length){
+    ws['!cols'] = defs.map(d => ({ wch: calcExportColWidth(d.label, safeRows.map(r => r[d.key]), d.type) }));
+    if(aoa.length > 1) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s:{r:0,c:0}, e:{r:aoa.length-1,c:defs.length-1} }) };
+    for(let c = 0; c < defs.length; c++){
+      const headAddr = XLSX.utils.encode_cell({r:0,c});
+      maybeStyleCell(ws[headAddr], {
+        font:{bold:true,color:{rgb:'FFFFFF'}},
+        fill:{fgColor:{rgb:'334155'}},
+        alignment:{horizontal:'center', vertical:'center'}
+      });
+      for(let r = 1; r < aoa.length; r++){
+        const addr = XLSX.utils.encode_cell({r,c});
+        const cell = ws[addr];
+        if(!cell) continue;
+        if(defs[c].type === 'money') cell.z = '"R$" #,##0.00';
+        else if(defs[c].type === 'pct') cell.z = '0.00%';
+        else if(defs[c].type === 'integer') cell.z = '#,##0';
+        else if(defs[c].type === 'decimal') cell.z = '#,##0.00';
+      }
+    }
+  }
+  return ws;
+}
+function buildCoverSheet(title, subtitle, extraPairs = []){
+  const rows = [
+    [title],
+    [subtitle],
+    [],
+    ['Gerado em', currentTimestampBR()],
+    ['Biblioteca', getSheetJSImportMode()],
+    ['Arquivo de origem', lastImportMeta.fileName || 'Não informado'],
+    ['Abas detectadas', lastImportMeta.sheetNames && lastImportMeta.sheetNames.length ? lastImportMeta.sheetNames.join(', ') : 'Não identificado'],
+    ['Filtro ativo', describeActiveFiltersText()],
+    ...extraPairs
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!merges'] = [
+    {s:{r:0,c:0}, e:{r:0,c:3}},
+    {s:{r:1,c:0}, e:{r:1,c:3}}
+  ];
+  ws['!cols'] = [{wch:24},{wch:34},{wch:24},{wch:24}];
+  maybeStyleCell(ws['A1'], { font:{bold:true, sz:16, color:{rgb:'FFFFFF'}}, fill:{fgColor:{rgb:'1D4ED8'}}, alignment:{horizontal:'left'} });
+  maybeStyleCell(ws['A2'], { font:{italic:true, color:{rgb:'DCEAFE'}}, fill:{fgColor:{rgb:'312E81'}}, alignment:{horizontal:'left'} });
+  for(let r = 3; r < rows.length; r++){
+    const a = ws[XLSX.utils.encode_cell({r,c:0})];
+    const b = ws[XLSX.utils.encode_cell({r,c:1})];
+    maybeStyleCell(a, { font:{bold:true,color:{rgb:'E2E8F0'}}, fill:{fgColor:{rgb:'0F172A'}} });
+    maybeStyleCell(b, { fill:{fgColor:{rgb:'111827'}} });
+  }
+  return ws;
+}
+function sanitizeSheetName(name, fallback='Dados'){
+  return String(name || fallback)
+    .replace(/[\/?*\[\]:]/g, ' ')
+    .trim()
+    .slice(0,31) || fallback;
+}
+
+function sanitizeWorkbookText(value){
+  return String(value ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' ');
+}
+function xmlEscape(value){
+  return sanitizeWorkbookText(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+function downloadBlobFile(content, filename, mimeType='application/octet-stream'){
+  const blob = content instanceof Blob ? content : new Blob([content], {type: mimeType});
+  const safeName = String(filename || 'arquivo.xlsx');
+  if(window.navigator && typeof window.navigator.msSaveOrOpenBlob === 'function'){
+    window.navigator.msSaveOrOpenBlob(blob, safeName);
+    return true;
+  }
+  const urlFactory = (window.URL || window.webkitURL);
+  if(!urlFactory || typeof urlFactory.createObjectURL !== 'function'){
+    throw new Error('O navegador não suporta download via Blob.');
+  }
+  const link = document.createElement('a');
+  const url = urlFactory.createObjectURL(blob);
+  link.href = url;
+  link.download = safeName;
+  link.rel = 'noopener';
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  setTimeout(() => {
+    try{ urlFactory.revokeObjectURL(url); }catch(_e){}
+    try{ link.remove(); }catch(_e){}
+  }, 1500);
+  return true;
+}
+function xlsxColumnName(index){
+  let n = Number(index) + 1;
+  let out = '';
+  while(n > 0){
+    const rem = (n - 1) % 26;
+    out = String.fromCharCode(65 + rem) + out;
+    n = Math.floor((n - 1) / 26);
+  }
+  return out || 'A';
+}
+function xlsxCellRef(rowIndex, colIndex){
+  return `${xlsxColumnName(colIndex)}${rowIndex + 1}`;
+}
+function xlsxStyleIndex(type, isHeader=false){
+  if(isHeader) return 1;
+  if(type === 'money') return 2;
+  if(type === 'pct') return 3;
+  if(type === 'integer') return 4;
+  if(type === 'decimal') return 5;
+  return 6;
+}
+function xlsxInlineStringCell(ref, value, styleIdx=6){
+  const txt = sanitizeWorkbookText(value);
+  const preserve = /^\s|\s$|\n/.test(txt) ? ' xml:space="preserve"' : '';
+  return `<c r="${ref}" s="${styleIdx}" t="inlineStr"><is><t${preserve}>${xmlEscape(txt)}</t></is></c>`;
+}
+function xlsxNumberCell(ref, value, styleIdx){
+  const n = Number(value);
+  if(!isFinite(n)) return xlsxInlineStringCell(ref, value, 6);
+  return `<c r="${ref}" s="${styleIdx}"><v>${String(n)}</v></c>`;
+}
+function buildXlsxSheetXmlFromObjects(rows, sheetTitle='Dados'){
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const sample = safeRows[0] || {};
+  const keys = Object.keys(sample);
+  const defs = keys.length
+    ? keys.map(key => ({ key, label: exportHeaderLabel(key), type: inferExportType(key, sample[key]) }))
+    : [{ key:'valor', label: sheetTitle, type:'text' }];
+
+  const colsXml = defs.map((d, idx) => {
+    const values = keys.length ? safeRows.map(r => r[d.key]) : [];
+    const width = Math.min(60, Math.max(12, calcExportColWidth(d.label, values, d.type)));
+    return `<col min="${idx+1}" max="${idx+1}" width="${width}" customWidth="1"/>`;
+  }).join('');
+
+  const rowXml = [];
+  rowXml.push(`<row r="1">${defs.map((d, c) => xlsxInlineStringCell(xlsxCellRef(0, c), d.label, 1)).join('')}</row>`);
+
+  for(let r = 0; r < safeRows.length; r++){
+    const row = safeRows[r] || {};
+    const cells = [];
+    defs.forEach((d, c) => {
+      const raw = keys.length ? row[d.key] : '';
+      if(raw === null || raw === undefined || raw === '') return;
+      const normalized = normalizeExportValue(raw, d.type);
+      const ref = xlsxCellRef(r + 1, c);
+      if(d.type === 'money' || d.type === 'pct' || d.type === 'integer' || d.type === 'decimal'){
+        cells.push(xlsxNumberCell(ref, normalized, xlsxStyleIndex(d.type)));
+      }else{
+        cells.push(xlsxInlineStringCell(ref, normalized, xlsxStyleIndex(d.type)));
+      }
+    });
+    rowXml.push(`<row r="${r + 2}">${cells.join('')}</row>`);
+  }
+
+  const lastRow = Math.max(1, safeRows.length + 1);
+  const lastColName = xlsxColumnName(defs.length - 1);
+  const dimension = `A1:${lastColName}${lastRow}`;
+  const autoFilter = safeRows.length ? `<autoFilter ref="${dimension}"/>` : '';
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+    `<dimension ref="${dimension}"/>`,
+    '<sheetViews><sheetView workbookViewId="0"/></sheetViews>',
+    '<sheetFormatPr defaultRowHeight="15"/>',
+    `<cols>${colsXml}</cols>`,
+    `<sheetData>${rowXml.join('')}</sheetData>`,
+    autoFilter,
+    '<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>',
+    '</worksheet>'
+  ].filter(Boolean).join('\n');
+}
+function buildOfflineWorkbookRows(title, subtitle, extraPairs = []){
+  return [
+    {campo:'Exportação', valor:title},
+    {campo:'Descrição', valor:subtitle || 'Exportação do dashboard'},
+    {campo:'Gerado em', valor:currentTimestampBR()},
+    {campo:'Biblioteca', valor:getSheetJSImportMode()},
+    {campo:'Arquivo de origem', valor:lastImportMeta.fileName || 'Não informado'},
+    {campo:'Abas detectadas', valor:lastImportMeta.sheetNames && lastImportMeta.sheetNames.length ? lastImportMeta.sheetNames.join(', ') : 'Não identificado'},
+    {campo:'Filtro ativo', valor:describeActiveFiltersText()},
+    ...extraPairs.map(pair => ({campo:pair[0], valor:pair[1]}))
+  ];
+}
+function buildXlsxStylesXml(){
+  return [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="&quot;R$&quot; #,##0.00"/></numFmts>',
+    '<fonts count="3">',
+    '<font><sz val="11"/><name val="Calibri"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>',
+    '<font><b/><sz val="11"/><color rgb="FF0F172A"/><name val="Calibri"/></font>',
+    '</fonts>',
+    '<fills count="4">',
+    '<fill><patternFill patternType="none"/></fill>',
+    '<fill><patternFill patternType="gray125"/></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF334155"/><bgColor indexed="64"/></patternFill></fill>',
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE2E8F0"/><bgColor indexed="64"/></patternFill></fill>',
+    '</fills>',
+    '<borders count="2">',
+    '<border><left/><right/><top/><bottom/><diagonal/></border>',
+    '<border><left style="thin"><color rgb="FFD1D5DB"/></left><right style="thin"><color rgb="FFD1D5DB"/></right><top style="thin"><color rgb="FFD1D5DB"/></top><bottom style="thin"><color rgb="FFD1D5DB"/></bottom><diagonal/></border>',
+    '</borders>',
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>',
+    '<cellXfs count="7">',
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf>',
+    '<xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>',
+    '<xf numFmtId="10" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>',
+    '<xf numFmtId="3" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>',
+    '<xf numFmtId="2" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>',
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>',
+    '</cellXfs>',
+    '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>',
+    '</styleSheet>'
+  ].join('\n');
+}
+function buildOfflineXlsxFiles({title, subtitle, extraPairs = [], sheets = []}){
+  const normalizedSheets = [
+    {name:'Resumo', rows: buildOfflineWorkbookRows(title, subtitle, extraPairs)},
+    ...sheets.map((sheet, idx) => ({name: sanitizeSheetName(sheet.name, `Dados_${idx+1}`), rows: Array.isArray(sheet.rows) ? sheet.rows : []}))
+  ];
+  const created = new Date().toISOString();
+  const workbookSheetsXml = normalizedSheets.map((sheet, idx) => `<sheet name="${xmlEscape(sheet.name)}" sheetId="${idx+1}" r:id="rId${idx+2}"/>`).join('');
+  const workbookRelsXml = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>',
+    ...normalizedSheets.map((sheet, idx) => `<Relationship Id="rId${idx+2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${idx+1}.xml"/>`),
+    '</Relationships>'
+  ].join('\n');
+  const workbookXml = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">',
+    '<bookViews><workbookView xWindow="0" yWindow="0" windowWidth="24000" windowHeight="12000"/></bookViews>',
+    `<sheets>${workbookSheetsXml}</sheets>`,
+    '</workbook>'
+  ].join('\n');
+  const contentTypesXml = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">',
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>',
+    '<Default Extension="xml" ContentType="application/xml"/>',
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>',
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>',
+    '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>',
+    '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>',
+    ...normalizedSheets.map((sheet, idx) => `<Override PartName="/xl/worksheets/sheet${idx+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`),
+    '</Types>'
+  ].join('\n');
+  const rootRelsXml = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">',
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>',
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>',
+    '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>',
+    '</Relationships>'
+  ].join('\n');
+  const coreXml = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">',
+    `<dc:title>${xmlEscape(title)}</dc:title>`,
+    `<dc:subject>${xmlEscape(subtitle || title)}</dc:subject>`,
+    '<dc:creator>ChatGPT</dc:creator>',
+    '<cp:lastModifiedBy>ChatGPT</cp:lastModifiedBy>',
+    `<dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created>`,
+    `<dcterms:modified xsi:type="dcterms:W3CDTF">${created}</dcterms:modified>`,
+    '</cp:coreProperties>'
+  ].join('\n');
+  const appXml = [
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
+    '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">',
+    '<Application>ChatGPT</Application>',
+    '<DocSecurity>0</DocSecurity>',
+    '<ScaleCrop>false</ScaleCrop>',
+    `<HeadingPairs><vt:vector size="2" baseType="variant"><vt:variant><vt:lpstr>Worksheets</vt:lpstr></vt:variant><vt:variant><vt:i4>${normalizedSheets.length}</vt:i4></vt:variant></vt:vector></HeadingPairs>`,
+    `<TitlesOfParts><vt:vector size="${normalizedSheets.length}" baseType="lpstr">${normalizedSheets.map(sheet => `<vt:lpstr>${xmlEscape(sheet.name)}</vt:lpstr>`).join('')}</vt:vector></TitlesOfParts>`,
+    '</Properties>'
+  ].join('\n');
+
+  const files = {
+    '[Content_Types].xml': contentTypesXml,
+    '_rels/.rels': rootRelsXml,
+    'docProps/core.xml': coreXml,
+    'docProps/app.xml': appXml,
+    'xl/workbook.xml': workbookXml,
+    'xl/_rels/workbook.xml.rels': workbookRelsXml,
+    'xl/styles.xml': buildXlsxStylesXml()
+  };
+  normalizedSheets.forEach((sheet, idx) => {
+    files[`xl/worksheets/sheet${idx+1}.xml`] = buildXlsxSheetXmlFromObjects(sheet.rows, sheet.name);
+  });
+  return files;
+}
+const __crc32Table = (() => {
+  const table = new Uint32Array(256);
+  for(let i = 0; i < 256; i++){
+    let c = i;
+    for(let j = 0; j < 8; j++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+function crc32Bytes(bytes){
+  let crc = 0xFFFFFFFF;
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  for(let i = 0; i < data.length; i++) crc = __crc32Table[(crc ^ data[i]) & 0xFF] ^ (crc >>> 8);
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
+function dosDateTimeParts(date = new Date()){
+  const year = Math.max(1980, date.getFullYear());
+  const month = date.getMonth() + 1;
+  const day = date.getDate();
+  const hours = date.getHours();
+  const minutes = date.getMinutes();
+  const seconds = Math.floor(date.getSeconds() / 2);
+  return {
+    time: ((hours & 31) << 11) | ((minutes & 63) << 5) | (seconds & 31),
+    date: (((year - 1980) & 127) << 9) | ((month & 15) << 5) | (day & 31)
+  };
+}
+function setU16LE(view, offset, value){ view.setUint16(offset, value & 0xFFFF, true); }
+function setU32LE(view, offset, value){ view.setUint32(offset, value >>> 0, true); }
+function concatUint8Arrays(parts){
+  const total = parts.reduce((sum, part) => sum + (part ? part.length : 0), 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  parts.forEach(part => {
+    if(!part || !part.length) return;
+    out.set(part, offset);
+    offset += part.length;
+  });
+  return out;
+}
+function createZipStoreBlob(fileMap){
+  const encoder = new TextEncoder();
+  const now = dosDateTimeParts(new Date());
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  const entries = Object.entries(fileMap).map(([name, content]) => {
+    const nameBytes = encoder.encode(name);
+    const dataBytes = content instanceof Uint8Array ? content : encoder.encode(String(content ?? ''));
+    return {name, nameBytes, dataBytes, crc: crc32Bytes(dataBytes)};
+  });
+
+  entries.forEach(entry => {
+    const local = new Uint8Array(30 + entry.nameBytes.length);
+    const lv = new DataView(local.buffer);
+    setU32LE(lv, 0, 0x04034B50);
+    setU16LE(lv, 4, 20);
+    setU16LE(lv, 6, 0x0800);
+    setU16LE(lv, 8, 0);
+    setU16LE(lv, 10, now.time);
+    setU16LE(lv, 12, now.date);
+    setU32LE(lv, 14, entry.crc);
+    setU32LE(lv, 18, entry.dataBytes.length);
+    setU32LE(lv, 22, entry.dataBytes.length);
+    setU16LE(lv, 26, entry.nameBytes.length);
+    setU16LE(lv, 28, 0);
+    local.set(entry.nameBytes, 30);
+    localParts.push(local, entry.dataBytes);
+
+    const central = new Uint8Array(46 + entry.nameBytes.length);
+    const cv = new DataView(central.buffer);
+    setU32LE(cv, 0, 0x02014B50);
+    setU16LE(cv, 4, 20);
+    setU16LE(cv, 6, 20);
+    setU16LE(cv, 8, 0x0800);
+    setU16LE(cv, 10, 0);
+    setU16LE(cv, 12, now.time);
+    setU16LE(cv, 14, now.date);
+    setU32LE(cv, 16, entry.crc);
+    setU32LE(cv, 20, entry.dataBytes.length);
+    setU32LE(cv, 24, entry.dataBytes.length);
+    setU16LE(cv, 28, entry.nameBytes.length);
+    setU16LE(cv, 30, 0);
+    setU16LE(cv, 32, 0);
+    setU16LE(cv, 34, 0);
+    setU16LE(cv, 36, 0);
+    setU32LE(cv, 38, 0);
+    setU32LE(cv, 42, offset);
+    central.set(entry.nameBytes, 46);
+    centralParts.push(central);
+    offset += local.length + entry.dataBytes.length;
+  });
+
+  const centralBytes = concatUint8Arrays(centralParts);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  setU32LE(ev, 0, 0x06054B50);
+  setU16LE(ev, 4, 0);
+  setU16LE(ev, 6, 0);
+  setU16LE(ev, 8, entries.length);
+  setU16LE(ev, 10, entries.length);
+  setU32LE(ev, 12, centralBytes.length);
+  setU32LE(ev, 16, offset);
+  setU16LE(ev, 20, 0);
+
+  const zipBytes = concatUint8Arrays([...localParts, centralBytes, end]);
+  return new Blob([zipBytes], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+function createOfflineXlsxBlob({title, subtitle, extraPairs = [], sheets = []}){
+  const fileMap = buildOfflineXlsxFiles({title, subtitle, extraPairs, sheets});
+  return createZipStoreBlob(fileMap);
+}
+function createWorkbookPackage({title, filename, subtitle, extraPairs = [], sheets = []}){
+  try{
+    if(XLSX && XLSX.utils){
+      const wb = XLSX.utils.book_new();
+      wb.Props = {
+        Title: title,
+        Subject: subtitle || title,
+        Author: 'ChatGPT',
+        Company: 'OpenAI',
+        CreatedDate: new Date()
+      };
+      XLSX.utils.book_append_sheet(wb, buildCoverSheet(title, subtitle || 'Exportação do dashboard', extraPairs), 'Resumo');
+      sheets.forEach((sheet, idx) => {
+        const ws = buildExportSheet(sheet.rows, sheet.name || `Dados_${idx+1}`);
+        XLSX.utils.book_append_sheet(wb, ws, sanitizeSheetName(sheet.name, `Dados_${idx+1}`));
+      });
+      XLSX.writeFile(wb, filename);
+      showToast(`Arquivo ${filename} exportado com sucesso.`);
+      return true;
+    }
+
+    const finalName = String(filename || 'exportacao_dashboard.xlsx').replace(/\.xls$/i, '.xlsx');
+    const blob = createOfflineXlsxBlob({title, subtitle, extraPairs, sheets});
+    downloadBlobFile(blob, finalName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    showToast(`Arquivo ${finalName} exportado com sucesso no modo offline.`);
+    return true;
+  }catch(err){
+    console.error('Falha ao exportar arquivo:', err);
+    showToast(`Falha ao exportar: ${err && err.message ? err.message : err}`);
+    return false;
+  }
+}
+function exportFilteredData(){
+  if(!filteredRows.length){
+    showToast('Não há dados filtrados para exportar.');
+    return;
+  }
+  const rows = filteredRows.map(x => ({
+    codigo:x.codigo, produto:x.produto, comprador:x.comprador, empresa:x.empresa,
+    nivel1:x.nivel1, nivel2:x.nivel2, nivel3:x.nivel3, nivel4:x.nivel4,
+    quantidade:x.quantidade, venda:x.venda, lucro:x.lucro, margem:x.margem,
+    oferta:x.oferta ? 'OFERTA' : 'NORMAL', venda_oferta:x.promoVenda, participacao:x.particip
+  }));
+  createWorkbookPackage({
+    title:'Exportação - filtro atual',
+    subtitle:'Itens visíveis no dashboard com os filtros aplicados',
+    filename:'produtos_filtrados_dashboard.xlsx',
+    extraPairs:[
+      ['Linhas exportadas', rows.length.toLocaleString('pt-BR')],
+      ['Venda total do filtro', money(rows.reduce((s,x)=>s + (Number(x.venda) || 0), 0))]
+    ],
+    sheets:[{name:'Produtos_Filtrados', rows}]
+  });
+}
+function exportNegativeByBuyerData(){
+  const negativos = filteredRows.filter(x => x.margem < 0);
+  if(!negativos.length){
+    showToast('Não há produtos negativos no filtro atual para exportar.');
+    return;
+  }
+  const grupos = new Map();
+  negativos.forEach(x => {
+    const comprador = (x.comprador && String(x.comprador).trim()) ? String(x.comprador).trim() : 'Nao_informado';
+    if(!grupos.has(comprador)) grupos.set(comprador, []);
+    grupos.get(comprador).push({
+      codigo: x.codigo,
+      produto: x.produto,
+      comprador: x.comprador,
+      empresa: x.empresa,
+      nivel1: x.nivel1,
+      nivel2: x.nivel2,
+      nivel3: x.nivel3,
+      nivel4: x.nivel4,
+      quantidade: x.quantidade,
+      venda: x.venda,
+      lucro: x.lucro,
+      margem: x.margem,
+      oferta: x.oferta ? 'OFERTA' : 'NORMAL',
+      venda_oferta: x.promoVenda,
+      participacao: x.particip
+    });
+  });
+  const resumoComprador = [...grupos.entries()].sort((a,b) => a[0].localeCompare(b[0], 'pt-BR')).map(([comprador, rows]) => ({
+    comprador,
+    itens: rows.length,
+    venda: rows.reduce((s,x) => s + (Number(x.venda) || 0), 0),
+    lucro: rows.reduce((s,x) => s + (Number(x.lucro) || 0), 0),
+    margem: (() => {
+      const venda = rows.reduce((s,x) => s + (Number(x.venda) || 0), 0);
+      const lucro = rows.reduce((s,x) => s + (Number(x.lucro) || 0), 0);
+      return venda ? (lucro / venda * 100) : 0;
+    })()
+  }));
+  const sheets = [{name:'Resumo_Comprador', rows:resumoComprador}];
+  [...grupos.entries()].sort((a,b) => a[0].localeCompare(b[0], 'pt-BR')).forEach(([comprador, rows], idx) => {
+    sheets.push({name: sanitizeSheetName(comprador || `Comprador_${idx+1}`, `Comprador_${idx+1}`), rows});
+  });
+  createWorkbookPackage({
+    title:'Exportação - negativos por comprador',
+    subtitle:'Separação automática por comprador com resumo consolidado',
+    filename:'negativos_por_comprador.xlsx',
+    extraPairs:[
+      ['Itens negativos', negativos.length.toLocaleString('pt-BR')],
+      ['Compradores com itens', grupos.size.toLocaleString('pt-BR')]
+    ],
+    sheets
+  });
+}
+function refreshExportHub(){
+  const filteredBtn = byId('exportHubFiltered');
+  const negBtn = byId('exportHubNegatives');
+  const abcBtn = byId('exportHubAbc');
+  const oppBtn = byId('exportHubOpp');
+  const rowsMeta = byId('exportHubRowsState');
+  const filterMeta = byId('exportHubFilterState');
+  const fMeta = byId('exportHubFilteredMeta');
+  const nMeta = byId('exportHubNegativesMeta');
+  const aMeta = byId('exportHubAbcMeta');
+  const oMeta = byId('exportHubOppMeta');
+  const negatives = filteredRows.filter(x => x.margem < 0);
+  if(rowsMeta) rowsMeta.textContent = `${filteredRows.length.toLocaleString('pt-BR')} linhas`;
+  if(filterMeta) filterMeta.textContent = base.length ? describeActiveFiltersText() : 'Sem base importada';
+  if(fMeta) fMeta.textContent = `${filteredRows.length.toLocaleString('pt-BR')} linhas prontas`;
+  if(nMeta) nMeta.textContent = `${negatives.length.toLocaleString('pt-BR')} itens negativos`;
+  if(aMeta) aMeta.textContent = filteredRows.length ? 'Resumo + Curvas A, B e C' : 'Importe uma base';
+  if(oMeta) oMeta.textContent = margemIdealDisponivel ? 'Item, comprador, nível 3 e loja' : 'Requer margem ideal';
+  if(filteredBtn) filteredBtn.disabled = !filteredRows.length;
+  if(negBtn) negBtn.disabled = !negatives.length;
+  if(abcBtn) abcBtn.disabled = !filteredRows.length;
+  if(oppBtn) oppBtn.disabled = !filteredRows.length || !margemIdealDisponivel;
+}
+
+function normalizeHeader(h){
+  return String(h||'').toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/[^a-z0-9]+/g,' ').trim();
+}
+function findHeader(headers, aliases){
+  const arr = headers.map(h => ({raw:h, norm:normalizeHeader(h)}));
+  for(const a of aliases){
+    const na = normalizeHeader(a);
+    const exact = arr.find(x => x.norm === na);
+    if(exact) return exact.raw;
+  }
+  for(const a of aliases){
+    const na = normalizeHeader(a);
+    const inc = arr.find(x => x.norm.includes(na));
+    if(inc) return inc.raw;
+  }
+  return null;
+}
+
+function getSheetMatrix(sheet){
+  if(sheet && Array.isArray(sheet.__matrix)) return sheet.__matrix;
+  if(typeof XLSX === 'undefined' || !XLSX || !XLSX.utils) return [];
+  const rows = XLSX.utils.sheet_to_json(sheet, {header:1, raw:true, defval:'', blankrows:false});
+  return rows.filter((row, idx) => idx === 0 || (Array.isArray(row) && row.some(cell => String(cell ?? '').trim() !== '')));
+}
+function getHeaderIndex(headers, aliases){
+  const found = findHeader(headers, aliases);
+  return found === null ? -1 : headers.findIndex(h => h === found);
+}
+function getRowValue(row, index){
+  return index >= 0 && Array.isArray(row) && index < row.length ? row[index] : '';
+}
+function splitProdutoEmpresa(text){
+  const s = String(text || '');
+  const parts = s.split(' : ');
+  if(parts.length >= 2) return {produto:parts.slice(0,-1).join(' : ').trim(), empresaTexto:parts[parts.length-1].trim()};
+  return {produto:s.trim(), empresaTexto:''};
+}
+
+function aggregateBaseRows(rows){
+  const grouped = new Map();
+  rows.forEach(row => {
+    const key = [row.codigo, row.empresa, row.comprador, row.nivel1, row.nivel2, row.nivel3, row.nivel4].join('¦');
+    if(!grouped.has(key)){
+      grouped.set(key, {
+        ...row,
+        quantidade: 0,
+        venda: 0,
+        lucro: 0,
+        promoVenda: 0,
+        particip: 0,
+        oferta: false
+      });
+    }
+    const g = grouped.get(key);
+    g.quantidade += Number(row.quantidade) || 0;
+    g.venda += Number(row.venda) || 0;
+    g.lucro += Number(row.lucro) || 0;
+    g.promoVenda += Number(row.promoVenda) || 0;
+    if(!g.margemIdeal && row.margemIdeal) g.margemIdeal = row.margemIdeal;
+  });
+
+  return [...grouped.values()].map(row => {
+    const venda = Number(row.venda) || 0;
+    const lucro = Number(row.lucro) || 0;
+    const margem = venda ? (lucro / venda * 100) : 0;
+    const oferta = (Number(row.promoVenda) || 0) > 0.00001;
+    const margemIdeal = (row.margemIdeal === null || row.margemIdeal === undefined || row.margemIdeal === '') ? null : (Number(row.margemIdeal) || 0);
+    return {
+      ...row,
+      venda,
+      lucro,
+      margem,
+      oferta,
+      margemIdeal,
+      abaixo15Ideal: margemIdealDisponivel && margem < 15 && (Number(margemIdeal) || 0) > 15,
+      statusMargem: margem < 0 ? 'NEGATIVO' : (margem < 10 ? 'BAIXA' : 'SAUDAVEL'),
+      produtoBusca: `${row.codigo} ${row.produto}`.toLowerCase()
+    };
+  }).filter(x => x.codigo && (Number(x.venda) || 0) !== 0);
+}
+function normalizeSheetName(name){
+  return String(name || '').toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g,'')
+    .replace(/[^a-z0-9]+/g,' ').trim();
+}
+function findSheetByAliases(wb, aliases){
+  const names = Array.isArray(wb?.SheetNames) ? wb.SheetNames : [];
+  for(const alias of aliases){
+    const wanted = normalizeSheetName(alias);
+    const exact = names.find(name => normalizeSheetName(name) === wanted);
+    if(exact) return wb.Sheets[exact];
+  }
+  for(const alias of aliases){
+    const wanted = normalizeSheetName(alias);
+    const partial = names.find(name => normalizeSheetName(name).includes(wanted));
+    if(partial) return wb.Sheets[partial];
+  }
+  return null;
+}
+function toNumber(v){
+  if(v === null || v === undefined || v === '') return 0;
+  if(typeof v === 'number') return isFinite(v) ? v : 0;
+  let s = String(v).trim();
+  if(!s) return 0;
+
+  s = s.replace(/\s+/g,'').replace(/R\$/gi,'').replace(/%/g,'');
+
+  const hasComma = s.includes(',');
+  const hasDot = s.includes('.');
+
+  if(hasComma && hasDot){
+    if(s.lastIndexOf(',') > s.lastIndexOf('.')){
+      s = s.replace(/\./g,'').replace(',', '.');
+    }else{
+      s = s.replace(/,/g,'');
+    }
+  }else if(hasComma){
+    const partes = s.split(',');
+    if(partes.length === 2 && partes[1].length <= 4){
+      s = partes[0].replace(/\./g,'') + '.' + partes[1];
+    }else{
+      s = s.replace(/,/g,'');
+    }
+  }else if(hasDot){
+    const partes = s.split('.');
+    if(partes.length > 2 && partes.slice(1).every(p => p.length === 3)){
+      s = partes.join('');
+    }
+  }
+
+  s = s.replace(/[^0-9.-]/g,'');
+  const n = parseFloat(s);
+  return isFinite(n) ? n : 0;
+}
+function tagStatus(m){
+  if(m < 0) return '<span class="tag neg">NEGATIVO</span>';
+  if(m < 10) return '<span class="tag low">&lt;10%</span>';
+  return '<span class="tag ok">SAUDÁVEL</span>';
+}
+function tagTipo(oferta){
+  return oferta ? '<span class="tag offer">OFERTA</span>' : '<span class="tag normal">NORMAL</span>';
+}
+function buildSelect(id, values){
+  const sel = byId(id);
+  if(!sel){
+    buildMultiSelect(id, values);
+    return;
+  }
+  const cur = sel.value;
+  sel.innerHTML = '<option value="Todos">Todos</option>';
+  values.forEach(v => {
+    const o = document.createElement('option');
+    o.value = v; o.textContent = v;
+    sel.appendChild(o);
+  });
+  if([...sel.options].some(o=>o.value===cur)) sel.value = cur;
+}
+
+function getMultiSelectedValues(id){
+  return pendingMultiSelections[id] ? [...pendingMultiSelections[id]] : [];
+}
+function updateMultiButtonLabel(id){
+  const btn = byId(`${id}Btn`);
+  if(!btn) return;
+  const values = getMultiSelectedValues(id);
+  if(!values.length) btn.textContent = 'Todos';
+  else if(values.length === 1) btn.textContent = values[0];
+  else if(values.length <= 3) btn.textContent = values.join(', ');
+  else btn.textContent = `${values.length} selecionados`;
+}
+function filterMultiList(id, term=''){
+  const list = byId(`${id}List`);
+  if(!list) return;
+  const q = String(term || '').trim().toLowerCase();
+  list.querySelectorAll('.mselect-option').forEach(opt => {
+    const txt = (opt.dataset.value || '').toLowerCase();
+    opt.style.display = !q || txt.includes(q) ? '' : 'none';
+  });
+}
+function buildMultiSelect(id, values){
+  const list = byId(`${id}List`);
+  if(!list) return;
+  const current = pendingMultiSelections[id] || new Set();
+  const available = new Set(values);
+  pendingMultiSelections[id] = new Set([...current].filter(v => available.has(v)));
+  if(!values.length){
+    list.innerHTML = '<div class="mselect-empty">Nenhuma opção disponível.</div>';
+    updateMultiButtonLabel(id);
+    return;
+  }
+  list.innerHTML = values.map(v => {
+    const checked = pendingMultiSelections[id].has(v) ? 'checked' : '';
+    return `<label class="mselect-option" data-value="${esc(v)}"><input type="checkbox" data-multi-id="${id}" value="${esc(v)}" ${checked}><span>${esc(v)}</span></label>`;
+  }).join('');
+  const search = byId(`${id}Search`);
+  if(search) search.value = '';
+  updateMultiButtonLabel(id);
+}
+function setMultiSelection(id, mode){
+  const list = byId(`${id}List`);
+  if(!list) return;
+  const boxes = [...list.querySelectorAll('input[type="checkbox"][data-multi-id]')];
+  if(mode === 'all'){
+    pendingMultiSelections[id] = new Set(boxes.map(box => box.value));
+    boxes.forEach(box => box.checked = true);
+  }else{
+    pendingMultiSelections[id] = new Set();
+    boxes.forEach(box => box.checked = false);
+  }
+  updateMultiButtonLabel(id);
+  markFiltersDirty();
+}
+function getSelectedSet(id){
+  return pendingMultiSelections[id] || new Set();
+}
+function matchesSelectedSet(value, set){
+  if(!set || !set.size) return true;
+  return set.has(value);
+}
+function closeAllMultiSelects(exceptId=''){
+  document.querySelectorAll('.mselect.open').forEach(el => {
+    if(exceptId && el.id === `${exceptId}Wrap`) return;
+    el.classList.remove('open');
+  });
+}
+function updateActiveFilterChips(){
+  const box = byId('activeFilterChips');
+  if(!box) return;
+  const chips = [];
+  const labels = {fComprador:'Comprador', fEmpresa:'Empresa', fNivel1:'Nível 1', fNivel2:'Nível 2', fNivel3:'Nível 3', fNivel4:'Nível 4'};
+  MULTI_FILTER_IDS.forEach(id => {
+    const vals = getMultiSelectedValues(id);
+    if(vals.length){
+      chips.push(`<span class="filter-chip"><span class="k">${labels[id]}:</span> ${esc(vals.length > 2 ? `${vals.length} selecionados` : vals.join(', '))}</span>`);
+    }
+  });
+  [['fOferta','Tipo'],['fMargem','Margem'],['fTop','Filtro rápido']].forEach(([id, label]) => {
+    const el = byId(id);
+    if(el && el.value && el.value !== 'Todos') chips.push(`<span class="filter-chip"><span class="k">${label}:</span> ${esc(el.options[el.selectedIndex].textContent)}</span>`);
+  });
+  const busca = byId('searchText') ? byId('searchText').value.trim() : '';
+  if(busca) chips.push(`<span class="filter-chip"><span class="k">Busca:</span> ${esc(busca)}</span>`);
+  box.innerHTML = chips.length ? chips.join('') : '<span class="subtle-pill">Nenhum filtro específico aplicado.</span>';
+}
+function attachMultiSelectEvents(){
+  MULTI_FILTER_IDS.forEach(id => {
+    const btn = byId(`${id}Btn`);
+    const search = byId(`${id}Search`);
+    const list = byId(`${id}List`);
+    if(btn && !btn.dataset.bound){
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const wrap = byId(`${id}Wrap`);
+        const willOpen = !(wrap && wrap.classList.contains('open'));
+        closeAllMultiSelects(id);
+        if(wrap && willOpen) wrap.classList.add('open');
+      });
+    }
+    if(search && !search.dataset.bound){
+      search.dataset.bound = '1';
+      search.addEventListener('click', e => e.stopPropagation());
+      search.addEventListener('input', () => filterMultiList(id, search.value));
+    }
+    if(list && !list.dataset.bound){
+      list.dataset.bound = '1';
+      list.addEventListener('click', e => e.stopPropagation());
+      list.addEventListener('change', e => {
+        const el = e.target;
+        if(!el.matches('input[type="checkbox"][data-multi-id]')) return;
+        const set = pendingMultiSelections[id] || new Set();
+        if(el.checked) set.add(el.value); else set.delete(el.value);
+        pendingMultiSelections[id] = set;
+        updateMultiButtonLabel(id);
+        markFiltersDirty();
+      });
+    }
+  });
+  document.querySelectorAll('[data-multi-action]').forEach(btn => {
+    if(btn.dataset.bound) return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setMultiSelection(btn.dataset.target, btn.dataset.multiAction);
+    });
+  });
+  if(!document.body.dataset.multiBound){
+    document.body.dataset.multiBound = '1';
+    document.addEventListener('click', (e) => {
+      if(!e.target.closest('.mselect')) closeAllMultiSelects();
+    });
+  }
+}
+
+
+
+function getAttrValue(attrs, name){
+  if(!attrs) return '';
+  const re = new RegExp(`${name}="([^"]*)"`);
+  const m = attrs.match(re);
+  return m ? m[1] : '';
+}
+function xmlUnescape(text){
+  return String(text || '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&');
+}
+function colLettersToIndex(ref){
+  const letters = String(ref || '').replace(/[^A-Z]/gi, '').toUpperCase();
+  let n = 0;
+  for(let i=0; i<letters.length; i++) n = n * 26 + (letters.charCodeAt(i) - 64);
+  return Math.max(0, n - 1);
+}
+function resolveZipPath(baseDir, target){
+  const raw = String(target || '').replace(/^\/+/, '');
+  const combined = (baseDir ? `${baseDir}/${raw}` : raw).split('/');
+  const out = [];
+  combined.forEach(part => {
+    if(!part || part === '.') return;
+    if(part === '..') out.pop(); else out.push(part);
+  });
+  return out.join('/');
+}
+function readU16LE(bytes, offset){
+  return bytes[offset] | (bytes[offset + 1] << 8);
+}
+function readU32LE(bytes, offset){
+  return (bytes[offset]) | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24 >>> 0);
+}
+async function inflateRawBytes(bytes){
+  if(!bytes || !bytes.length) return new Uint8Array();
+  if(typeof DecompressionStream === 'undefined'){
+    throw new Error('Seu navegador não suporta leitura offline de XLSX. Abra no Chrome/Edge atual ou use a versão com biblioteca externa.');
+  }
+  const ds = new DecompressionStream('deflate-raw');
+  const stream = new Blob([bytes]).stream().pipeThrough(ds);
+  const ab = await new Response(stream).arrayBuffer();
+  return new Uint8Array(ab);
+}
+async function unzipXlsxEntries(input){
+  const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
+  let eocd = -1;
+  const min = Math.max(0, bytes.length - 65558);
+  for(let i = bytes.length - 22; i >= min; i--){
+    if(bytes[i] === 0x50 && bytes[i+1] === 0x4B && bytes[i+2] === 0x05 && bytes[i+3] === 0x06){
+      eocd = i;
+      break;
+    }
+  }
+  if(eocd < 0) throw new Error('Estrutura ZIP inválida. Salve a planilha novamente em .xlsx.');
+  const totalEntries = readU16LE(bytes, eocd + 10);
+  const centralDirOffset = readU32LE(bytes, eocd + 16);
+  const utf8 = new TextDecoder('utf-8');
+  const entries = {};
+  let ptr = centralDirOffset;
+  for(let i=0; i<totalEntries; i++){
+    if(readU32LE(bytes, ptr) !== 0x02014B50) throw new Error('Central directory inválido no XLSX.');
+    const method = readU16LE(bytes, ptr + 10);
+    const compressedSize = readU32LE(bytes, ptr + 20);
+    const nameLen = readU16LE(bytes, ptr + 28);
+    const extraLen = readU16LE(bytes, ptr + 30);
+    const commentLen = readU16LE(bytes, ptr + 32);
+    const localOffset = readU32LE(bytes, ptr + 42);
+    const name = utf8.decode(bytes.slice(ptr + 46, ptr + 46 + nameLen));
+    ptr += 46 + nameLen + extraLen + commentLen;
+
+    if(readU32LE(bytes, localOffset) !== 0x04034B50) throw new Error(`Entrada ZIP inválida: ${name}`);
+    const localNameLen = readU16LE(bytes, localOffset + 26);
+    const localExtraLen = readU16LE(bytes, localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const compressed = bytes.slice(dataStart, dataStart + compressedSize);
+
+    let content;
+    if(method === 0) content = compressed;
+    else if(method === 8) content = await inflateRawBytes(compressed);
+    else throw new Error(`Compactação ZIP não suportada (${method}) em ${name}`);
+    entries[name] = content;
+  }
+  return entries;
+}
+function bytesToText(bytes){
+  return new TextDecoder('utf-8').decode(bytes || new Uint8Array());
+}
+function parseSharedStringsXml(xml){
+  if(!xml) return [];
+  const out = [];
+  const siRegex = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
+  let m;
+  while((m = siRegex.exec(xml))){
+    const inner = m[1] || '';
+    const parts = [];
+    inner.replace(/<t\b[^>]*>([\s\S]*?)<\/t>/g, (_all, txt) => {
+      parts.push(xmlUnescape(txt));
+      return _all;
+    });
+    if(!parts.length){
+      const plain = inner.replace(/<[^>]+>/g, '');
+      parts.push(xmlUnescape(plain));
+    }
+    out.push(parts.join(''));
+  }
+  return out;
+}
+function parseWorkbookMetaFromEntries(entries){
+  const workbookXml = bytesToText(entries['xl/workbook.xml']);
+  const relsXml = bytesToText(entries['xl/_rels/workbook.xml.rels']);
+  if(!workbookXml) throw new Error('Arquivo XLSX sem workbook.xml.');
+  const relMap = new Map();
+  relsXml.replace(/<Relationship\b([^>]*)\/?>(?:<\/Relationship>)?/g, (_all, attrs) => {
+    const id = getAttrValue(attrs, 'Id');
+    const target = getAttrValue(attrs, 'Target');
+    if(id) relMap.set(id, resolveZipPath('xl', target));
+    return _all;
+  });
+  const sheets = [];
+  workbookXml.replace(/<sheet\b([^>]*)\/?>(?:<\/sheet>)?/g, (_all, attrs) => {
+    const name = xmlUnescape(getAttrValue(attrs, 'name'));
+    const rid = getAttrValue(attrs, 'r:id') || getAttrValue(attrs, 'id');
+    if(name){
+      sheets.push({ name, rid, path: relMap.get(rid) || '' });
+    }
+    return _all;
+  });
+  return { sheetNames: sheets.map(s => s.name), sheets };
+}
+function findSheetMetaByAliases(meta, aliases){
+  const names = Array.isArray(meta?.sheets) ? meta.sheets : [];
+  for(const alias of aliases){
+    const wanted = normalizeSheetName(alias);
+    const exact = names.find(item => normalizeSheetName(item.name) === wanted);
+    if(exact) return exact;
+  }
+  for(const alias of aliases){
+    const wanted = normalizeSheetName(alias);
+    const partial = names.find(item => normalizeSheetName(item.name).includes(wanted));
+    if(partial) return partial;
+  }
+  return null;
+}
+function parseCellValue(attrs, body, sharedStrings){
+  const type = getAttrValue(attrs, 't');
+  const inlineMatch = body && body.match(/<is\b[^>]*>([\s\S]*?)<\/is>/);
+  if(inlineMatch){
+    const txtParts = [];
+    inlineMatch[1].replace(/<t\b[^>]*>([\s\S]*?)<\/t>/g, (_a, txt) => {
+      txtParts.push(xmlUnescape(txt));
+      return _a;
+    });
+    return txtParts.join('');
+  }
+  const valueMatch = body && body.match(/<v\b[^>]*>([\s\S]*?)<\/v>/);
+  const raw = valueMatch ? xmlUnescape(valueMatch[1]) : '';
+  if(type === 's') return sharedStrings[Number(raw) || 0] || '';
+  if(type === 'b') return raw === '1';
+  if(type === 'str' || type === 'inlineStr') return raw;
+  if(raw === '') return '';
+  const numVal = Number(raw);
+  return Number.isFinite(numVal) ? numVal : raw;
+}
+function parseSheetRowsStream(sheetXml, sharedStrings, onRow){
+  if(!sheetXml) return;
+  const sheetDataStart = sheetXml.indexOf('<sheetData');
+  if(sheetDataStart < 0) return;
+  const contentStart = sheetXml.indexOf('>', sheetDataStart);
+  const contentEnd = sheetXml.indexOf('</sheetData>', contentStart + 1);
+  if(contentStart < 0 || contentEnd < 0) return;
+  let cursor = contentStart + 1;
+  let fallbackRow = 0;
+  while(cursor < contentEnd){
+    const rowStart = sheetXml.indexOf('<row', cursor);
+    if(rowStart < 0 || rowStart >= contentEnd) break;
+    const rowOpenEnd = sheetXml.indexOf('>', rowStart);
+    const rowClose = sheetXml.indexOf('</row>', rowOpenEnd + 1);
+    if(rowOpenEnd < 0 || rowClose < 0 || rowClose > contentEnd) break;
+    const rowTag = sheetXml.slice(rowStart, rowOpenEnd + 1);
+    const rowInner = sheetXml.slice(rowOpenEnd + 1, rowClose);
+    const rowIndex = Number(getAttrValue(rowTag, 'r')) || (++fallbackRow);
+    onRow(rowIndex, rowInner, sharedStrings);
+    cursor = rowClose + 6;
+  }
+}
+function parseRowCells(rowInner, sharedStrings, selectedCols){
+  const values = new Map();
+  const cellRegex = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
+  let m;
+  while((m = cellRegex.exec(rowInner))){
+    const attrs = m[1] || '';
+    const body = m[2] || '';
+    const ref = getAttrValue(attrs, 'r');
+    const colIndex = colLettersToIndex(ref);
+    if(selectedCols && !selectedCols.has(colIndex)) continue;
+    values.set(colIndex, parseCellValue(attrs, body, sharedStrings));
+  }
+  return values;
+}
+function buildHeaderInfoFromRow(rowValues){
+  const maxCol = rowValues.size ? Math.max(...rowValues.keys()) : -1;
+  const headers = Array.from({length:maxCol + 1}, (_, idx) => String(rowValues.get(idx) ?? '').trim());
+  return { headers };
+}
+function parseCadastroOffline(sheetXml, sharedStrings){
+  let headerInfo = null;
+  let indexes = null;
+  const mapaCad = new Map();
+  parseSheetRowsStream(sheetXml, sharedStrings, (rowIndex, rowInner) => {
+    const rowValues = parseRowCells(rowInner, sharedStrings, null);
+    if(rowIndex === 1){
+      headerInfo = buildHeaderInfoFromRow(rowValues);
+      const headers = headerInfo.headers;
+      indexes = {
+        cCodIdx: getHeaderIndex(headers, ['COD_PRODUTO','Código Produto','Codigo Produto','Cod Produto']),
+        cProdIdx: getHeaderIndex(headers, ['PRODUTO','Produto','Descrição','Descricao']),
+        cCompIdx: getHeaderIndex(headers, ['COMPRADOR','Comprador']),
+        cN1Idx: getHeaderIndex(headers, ['NIVEL1','Nível1','Nivel 1']),
+        cN2Idx: getHeaderIndex(headers, ['NIVEL2','Nível2','Nivel 2']),
+        cN3Idx: getHeaderIndex(headers, ['NIVEL3','Nível3','Nivel 3']),
+        cN4Idx: getHeaderIndex(headers, ['NIVEL4','Nível4','Nivel 4']),
+        cMargemIdealIdx: getHeaderIndex(headers, ['MARGEM_CADASTRO','MARGEM CADASTRADA','Margem Cadastro','Margem cadastrada','Margem ideal','Margem Ideal','Margem ideal cadastro','Margem Ideal Cadastro','Margem ideal cadastrada'])
+      };
+      return;
+    }
+    if(!indexes || indexes.cCodIdx < 0) return;
+    const cod = String(rowValues.get(indexes.cCodIdx) ?? '').trim();
+    if(!cod) return;
+    mapaCad.set(cod, {
+      produtoCad: String(rowValues.get(indexes.cProdIdx) ?? '').trim(),
+      comprador: String(rowValues.get(indexes.cCompIdx) ?? '').trim() || 'Não informado',
+      nivel1: String(rowValues.get(indexes.cN1Idx) ?? '').trim() || 'Sem nível',
+      nivel2: String(rowValues.get(indexes.cN2Idx) ?? '').trim() || 'Sem nível',
+      nivel3: String(rowValues.get(indexes.cN3Idx) ?? '').trim() || 'Sem nível',
+      nivel4: String(rowValues.get(indexes.cN4Idx) ?? '').trim() || 'Sem nível',
+      margemIdeal: indexes.cMargemIdealIdx >= 0 ? toNumber(rowValues.get(indexes.cMargemIdealIdx)) : null
+    });
+  });
+  if(!headerInfo || !indexes) throw new Error('A aba de CADASTRO/PREÇO está vazia ou fora do layout esperado.');
+  return {
+    headers: headerInfo.headers,
+    indexes,
+    mapaCad,
+    margemIdealDisponivel: indexes.cMargemIdealIdx >= 0,
+    margemIdealHeaderEncontrado: indexes.cMargemIdealIdx >= 0 ? headerInfo.headers[indexes.cMargemIdealIdx] : ''
+  };
+}
+function parseVendaOffline(sheetXml, sharedStrings, mapaCad){
+  let vendaHeaders = null;
+  let vendaIndexes = null;
+  let rawRows = 0;
+  const baseDetalhada = [];
+  parseSheetRowsStream(sheetXml, sharedStrings, (rowIndex, rowInner) => {
+    if(rowIndex === 1){
+      const headerValues = parseRowCells(rowInner, sharedStrings, null);
+      vendaHeaders = buildHeaderInfoFromRow(headerValues).headers;
+      vendaIndexes = {
+        vCodIdx: getHeaderIndex(vendaHeaders, ['Código Produto','Codigo Produto','COD_PRODUTO','Cod Produto']),
+        vProdEmpIdx: getHeaderIndex(vendaHeaders, ['Produto : Empresa','Produto Empresa','Produto']),
+        vEmpresaIdx: getHeaderIndex(vendaHeaders, ['Código Empresa','Codigo Empresa','EMPRESA','Empresa']),
+        vQtdIdx: getHeaderIndex(vendaHeaders, ['Quantidade','QTD']),
+        vVendaIdx: getHeaderIndex(vendaHeaders, ['Valor Total','VLRVENDA_TOTAL','Valor Venda','Venda']),
+        vMargemIdx: getHeaderIndex(vendaHeaders, ['Lucrat.% Margem','Margem','Margem %']),
+        vPromoIdx: getHeaderIndex(vendaHeaders, ['Promoções Valor Venda','Promocoes Valor Venda','Valor Oferta','Venda Oferta']),
+        vLucroIdx: getHeaderIndex(vendaHeaders, ['Lucratividade Total','Lucro Total','Contribuição Total','Contribuicao Total','Lucro'])
+      };
+      return;
+    }
+    if(!vendaIndexes) return;
+    rawRows += 1;
+    const selectedCols = new Set(Object.values(vendaIndexes).filter(idx => idx >= 0));
+    const rowValues = parseRowCells(rowInner, sharedStrings, selectedCols);
+    const cod = String(rowValues.get(vendaIndexes.vCodIdx) ?? '').trim();
+    if(!cod) return;
+    const pe = splitProdutoEmpresa(rowValues.get(vendaIndexes.vProdEmpIdx));
+    const cad = mapaCad.get(cod) || {};
+    const quantidade = toNumber(rowValues.get(vendaIndexes.vQtdIdx));
+    const venda = toNumber(rowValues.get(vendaIndexes.vVendaIdx));
+    const lucro = toNumber(rowValues.get(vendaIndexes.vLucroIdx));
+    const promoVenda = toNumber(rowValues.get(vendaIndexes.vPromoIdx));
+    const produto = cad.produtoCad || pe.produto || cod;
+    const empresa = String(pe.empresaTexto || rowValues.get(vendaIndexes.vEmpresaIdx) || '').trim() || 'Sem empresa';
+    const margemIdeal = (cad && cad.margemIdeal !== null && cad.margemIdeal !== undefined && cad.margemIdeal !== '') ? toNumber(cad.margemIdeal) : null;
+    if(venda === 0) return;
+    baseDetalhada.push({
+      codigo: cod,
+      produto,
+      comprador: cad.comprador || 'Não informado',
+      empresa,
+      nivel1: cad.nivel1 || 'Sem nível',
+      nivel2: cad.nivel2 || 'Sem nível',
+      nivel3: cad.nivel3 || 'Sem nível',
+      nivel4: cad.nivel4 || 'Sem nível',
+      quantidade,
+      venda,
+      lucro,
+      margemIdeal,
+      promoVenda,
+      particip: 0,
+      produtoBusca: '',
+      statusMargem: '',
+      oferta: false,
+      abaixo15Ideal: false
+    });
+  });
+  if(!vendaHeaders || !vendaIndexes) throw new Error('A aba de VENDA está vazia ou fora do layout esperado.');
+  const obrigatorios = [
+    ['Venda: COD_PRODUTO', vendaIndexes.vCodIdx >= 0],
+    ['Venda: Valor Total', vendaIndexes.vVendaIdx >= 0],
+    ['Venda: Lucratividade Total', vendaIndexes.vLucroIdx >= 0],
+    ['Venda: Margem', vendaIndexes.vMargemIdx >= 0]
+  ].filter(([,ok]) => !ok).map(([label]) => label);
+  if(obrigatorios.length) throw new Error('Campos obrigatórios não encontrados: ' + obrigatorios.join(', '));
+  return { vendaHeaders, vendaIndexes, rawRows, baseDetalhada };
+}
+async function parseWorkbookOffline(arrayBuffer){
+  const entries = await unzipXlsxEntries(arrayBuffer);
+  const meta = parseWorkbookMetaFromEntries(entries);
+  const vendaSheet = findSheetMetaByAliases(meta, ['VENDA','BASE VENDA','DADOS VENDA']) || meta.sheets[0];
+  const cadSheet = findSheetMetaByAliases(meta, ['CADASTRO','BASE CADASTRO','PRECO','BASE PREÇO','MARGEM CADASTRADA']) || meta.sheets[1] || meta.sheets[0];
+  if(!vendaSheet || !cadSheet || !vendaSheet.path || !cadSheet.path) throw new Error('Não foi possível localizar as abas de VENDA e CADASTRO/PREÇO.');
+  const sharedStrings = parseSharedStringsXml(bytesToText(entries['xl/sharedStrings.xml']));
+  const cadastro = parseCadastroOffline(bytesToText(entries[cadSheet.path]), sharedStrings);
+  const venda = parseVendaOffline(bytesToText(entries[vendaSheet.path]), sharedStrings, cadastro.mapaCad);
+  return {
+    SheetNames: meta.sheetNames,
+    __offline: true,
+    __parsed: {
+      rawRows: venda.rawRows,
+      baseDetalhada: venda.baseDetalhada,
+      margemIdealDisponivel: cadastro.margemIdealDisponivel,
+      margemIdealHeaderEncontrado: cadastro.margemIdealHeaderEncontrado
+    }
+  };
+}
+
+function carregarWorkbook(file){
+  if(!file) return;
+  const nomeArquivo = String(file.name || '').toLowerCase();
+  if(!(nomeArquivo.endsWith('.xlsx') || nomeArquivo.endsWith('.xls'))){
+    setImportState('error', 'Selecione um arquivo Excel válido (.xlsx ou .xls).');
+    setImportProgress(0);
+    return;
+  }
+  if(!window.XLSX && !window.XLSXPRO && nomeArquivo.endsWith('.xls')){
+    setImportState('error', 'Arquivo .xls detectado. No modo offline desta versão, importe a base em .xlsx.');
+    setImportProgress(0);
+    return;
+  }
+
+  renderImportMeta({ fileName:file.name, rawRows:0, consolidatedRows:0, sheetNames:[] });
+  setImportProgress(12);
+  const libMode = window.XLSX || window.XLSXPRO
+    ? `Leitura com <b>${esc(getSheetJSImportMode())}</b>.`
+    : 'Leitura offline local ativada para arquivos <b>.xlsx</b>.';
+  setImportState('info', `Lendo <b>${esc(file.name)}</b>... ${libMode}`);
+
+  const reader = new FileReader();
+  reader.onload = async e => {
+    try{
+      setImportProgress(28);
+      const fileBytes = new Uint8Array(e.target.result);
+      let wb;
+      if(window.XLSX || window.XLSXPRO){
+        wb = XLSX.read(fileBytes, {type:'array', cellDates:true, dense:true});
+      }else{
+        wb = await parseWorkbookOffline(fileBytes);
+      }
+
+      if(wb && wb.__offline && wb.__parsed){
+        setImportProgress(64);
+        margemIdealDisponivel = !!wb.__parsed.margemIdealDisponivel;
+        margemIdealHeaderEncontrado = wb.__parsed.margemIdealHeaderEncontrado || '';
+        rawBaseCount = Number(wb.__parsed.rawRows) || 0;
+        renderImportMeta({
+          fileName:file.name,
+          sheetNames: wb.SheetNames || [],
+          rawRows: rawBaseCount,
+          consolidatedRows: 0
+        });
+        setImportProgress(88);
+        base = aggregateBaseRows(wb.__parsed.baseDetalhada || []);
+      }else{
+        const vendaSheet = findSheetByAliases(wb, ['VENDA','BASE VENDA','DADOS VENDA']) || wb.Sheets[wb.SheetNames[0]];
+        const cadSheet = findSheetByAliases(wb, ['CADASTRO','BASE CADASTRO','PRECO','BASE PRECO','BASE PREÇO']) || wb.Sheets[wb.SheetNames[1]] || wb.Sheets[wb.SheetNames[0]];
+        if(!vendaSheet || !cadSheet){
+          throw new Error('Não foi possível localizar as abas de VENDA e CADASTRO/PREÇO.');
+        }
+
+        setImportProgress(42);
+        const vendaMatrix = getSheetMatrix(vendaSheet);
+        const cadMatrix = getSheetMatrix(cadSheet);
+        if(vendaMatrix.length < 2){
+          throw new Error('A aba de VENDA está vazia ou fora do layout esperado.');
+        }
+        if(cadMatrix.length < 2){
+          throw new Error('A aba de CADASTRO/PREÇO está vazia ou fora do layout esperado.');
+        }
+
+        const vendaHeaders = (vendaMatrix[0] || []).map(h => String(h ?? '').trim());
+        const cadHeaders = (cadMatrix[0] || []).map(h => String(h ?? '').trim());
+        const vendaRows = vendaMatrix.slice(1);
+        const cadRows = cadMatrix.slice(1);
+
+        const cCodIdx = getHeaderIndex(cadHeaders, ['COD_PRODUTO','Código Produto','Codigo Produto','Cod Produto']);
+        const cProdIdx = getHeaderIndex(cadHeaders, ['PRODUTO','Produto','Descrição','Descricao']);
+        const cCompIdx = getHeaderIndex(cadHeaders, ['COMPRADOR','Comprador']);
+        const cN1Idx = getHeaderIndex(cadHeaders, ['NIVEL1','Nível1','Nivel 1']);
+        const cN2Idx = getHeaderIndex(cadHeaders, ['NIVEL2','Nível2','Nivel 2']);
+        const cN3Idx = getHeaderIndex(cadHeaders, ['NIVEL3','Nível3','Nivel 3']);
+        const cN4Idx = getHeaderIndex(cadHeaders, ['NIVEL4','Nível4','Nivel 4']);
+        const cMargemIdealIdx = getHeaderIndex(cadHeaders, ['MARGEM_CADASTRO','MARGEM CADASTRADA','Margem Cadastro','Margem cadastrada','Margem ideal','Margem Ideal','Margem ideal cadastro','Margem Ideal Cadastro','Margem ideal cadastrada']);
+
+        margemIdealDisponivel = cMargemIdealIdx >= 0;
+        margemIdealHeaderEncontrado = cMargemIdealIdx >= 0 ? cadHeaders[cMargemIdealIdx] : '';
+
+        const vCodIdx = getHeaderIndex(vendaHeaders, ['Código Produto','Codigo Produto','COD_PRODUTO','Cod Produto']);
+        const vProdEmpIdx = getHeaderIndex(vendaHeaders, ['Produto : Empresa','Produto Empresa','Produto']);
+        const vEmpresaIdx = getHeaderIndex(vendaHeaders, ['Código Empresa','Codigo Empresa','EMPRESA','Empresa']);
+        const vQtdIdx = getHeaderIndex(vendaHeaders, ['Quantidade','QTD']);
+        const vVendaIdx = getHeaderIndex(vendaHeaders, ['Valor Total','VLRVENDA_TOTAL','Valor Venda','Venda']);
+        const vMargemIdx = getHeaderIndex(vendaHeaders, ['Lucrat.% Margem','Margem','Margem %']);
+        const vPromoIdx = getHeaderIndex(vendaHeaders, ['Promoções Valor Venda','Promocoes Valor Venda','Valor Oferta','Venda Oferta']);
+        const vLucroIdx = getHeaderIndex(vendaHeaders, ['Lucratividade Total','Lucro Total','Contribuição Total','Contribuicao Total','Lucro']);
+
+        const obrigatorios = [
+          ['Cadastro: COD_PRODUTO', cCodIdx >= 0],
+          ['Venda: COD_PRODUTO', vCodIdx >= 0],
+          ['Venda: Valor Total', vVendaIdx >= 0],
+          ['Venda: Lucratividade Total', vLucroIdx >= 0],
+          ['Venda: Margem', vMargemIdx >= 0]
+        ].filter(([,ok]) => !ok).map(([label]) => label);
+
+        if(obrigatorios.length){
+          throw new Error('Campos obrigatórios não encontrados: ' + obrigatorios.join(', '));
+        }
+
+        setImportProgress(58);
+        const mapaCad = new Map();
+        cadRows.forEach(row => {
+          const cod = String(getRowValue(row, cCodIdx) ?? '').trim();
+          if(!cod) return;
+          mapaCad.set(cod, {
+            produtoCad: String(getRowValue(row, cProdIdx) ?? '').trim(),
+            comprador: String(getRowValue(row, cCompIdx) ?? '').trim() || 'Não informado',
+            nivel1: String(getRowValue(row, cN1Idx) ?? '').trim() || 'Sem nível',
+            nivel2: String(getRowValue(row, cN2Idx) ?? '').trim() || 'Sem nível',
+            nivel3: String(getRowValue(row, cN3Idx) ?? '').trim() || 'Sem nível',
+            nivel4: String(getRowValue(row, cN4Idx) ?? '').trim() || 'Sem nível',
+            margemIdeal: cMargemIdealIdx >= 0 ? toNumber(getRowValue(row, cMargemIdealIdx)) : null
+          });
+        });
+
+        renderImportMeta({
+          fileName:file.name,
+          sheetNames: wb.SheetNames || [],
+          rawRows: vendaRows.length,
+          consolidatedRows: 0
+        });
+
+        setImportProgress(74);
+        rawBaseCount = vendaRows.length;
+        const baseDetalhada = [];
+        vendaRows.forEach(row => {
+          const cod = String(getRowValue(row, vCodIdx) ?? '').trim();
+          if(!cod) return;
+          const pe = splitProdutoEmpresa(getRowValue(row, vProdEmpIdx));
+          const cad = mapaCad.get(cod) || {};
+          const quantidade = toNumber(getRowValue(row, vQtdIdx));
+          const venda = toNumber(getRowValue(row, vVendaIdx));
+          const lucro = toNumber(getRowValue(row, vLucroIdx));
+          const promoVenda = toNumber(getRowValue(row, vPromoIdx));
+          const produto = cad.produtoCad || pe.produto || cod;
+          const empresa = String(pe.empresaTexto || getRowValue(row, vEmpresaIdx) || '').trim() || 'Sem empresa';
+          const margemIdeal = (cad && cad.margemIdeal !== null && cad.margemIdeal !== undefined && cad.margemIdeal !== '') ? toNumber(cad.margemIdeal) : null;
+          if(venda === 0) return;
+          baseDetalhada.push({
+            codigo: cod,
+            produto,
+            comprador: cad.comprador || 'Não informado',
+            empresa,
+            nivel1: cad.nivel1 || 'Sem nível',
+            nivel2: cad.nivel2 || 'Sem nível',
+            nivel3: cad.nivel3 || 'Sem nível',
+            nivel4: cad.nivel4 || 'Sem nível',
+            quantidade,
+            venda,
+            lucro,
+            margemIdeal,
+            promoVenda,
+            particip: 0,
+            produtoBusca: '',
+            statusMargem: '',
+            oferta: false,
+            abaixo15Ideal: false
+          });
+        });
+
+        setImportProgress(90);
+        base = aggregateBaseRows(baseDetalhada);
+      }
+
+      buildSelect('fComprador', [...new Set(base.map(x=>x.comprador))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
+      buildSelect('fEmpresa', [...new Set(base.map(x=>x.empresa))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
+      buildSelect('fNivel1', [...new Set(base.map(x=>x.nivel1))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
+      buildSelect('fNivel2', [...new Set(base.map(x=>x.nivel2))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
+      buildSelect('fNivel3', [...new Set(base.map(x=>x.nivel3))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
+      buildSelect('fNivel4', [...new Set(base.map(x=>x.nivel4))].sort((a,b)=>a.localeCompare(b,'pt-BR')));
+      attachMultiSelectEvents();
+
+      renderImportMeta({
+        fileName:file.name,
+        sheetNames: wb.SheetNames || [],
+        rawRows: rawBaseCount,
+        consolidatedRows: base.length
+      });
+
+      setImportProgress(100);
+      aplicarFiltros();
+      const successMode = wb && wb.__offline ? 'Modo offline .xlsx' : getSheetJSImportMode();
+      setImportState('success', `<b>${esc(file.name)}</b> importado com sucesso. ${rawBaseCount.toLocaleString('pt-BR')} linhas lidas e ${base.length.toLocaleString('pt-BR')} linhas consolidadas. <span class="status-pill">${esc(successMode)}</span>`);
+    }catch(err){
+      console.error(err);
+      setImportProgress(100);
+      setImportState('error', 'Erro ao ler a planilha: ' + esc(err && err.message ? err.message : 'verifique se as abas VENDA e CADASTRO estão no formato esperado.'));
+    }
+  };
+  reader.onerror = () => {
+    setImportProgress(100);
+    setImportState('error', 'Não foi possível ler o arquivo selecionado.');
+  };
+  reader.readAsArrayBuffer(file);
+}
+function recalcularParticipacao(rows){
+  const totalVenda = rows.reduce((s,x)=>s + (Number(x?.venda) || 0), 0);
+  rows.forEach(x => {
+    x.particip = totalVenda ? ((Number(x?.venda) || 0) / totalVenda) : 0;
+  });
+  return rows;
+}
+
+function aplicarTipoVendaSegmentada(rows, fOferta){
+  if(fOferta === 'Oferta'){
+    return recalcularParticipacao(rows.map(row => buildSegmentRow(row, 'oferta')).filter(Boolean));
+  }
+  if(fOferta === 'Normal'){
+    return recalcularParticipacao(rows.map(row => buildSegmentRow(row, 'normal')).filter(Boolean));
+  }
+  return recalcularParticipacao(rows.map(row => ({...row})));
+}
+
+function aplicarFiltros(){
+  closeAllMultiSelects();
+  const sComprador = getSelectedSet('fComprador');
+  const sEmpresa = getSelectedSet('fEmpresa');
+  const sNivel1 = getSelectedSet('fNivel1');
+  const sNivel2 = getSelectedSet('fNivel2');
+  const sNivel3 = getSelectedSet('fNivel3');
+  const sNivel4 = getSelectedSet('fNivel4');
+  const fOferta = byId('fOferta').value;
+  const fMargem = byId('fMargem').value;
+  const fTop = byId('fTop').value;
+  const busca = byId('searchText').value.trim().toLowerCase();
+  const ordem = byId('fOrdenacao').value;
+
+  let rowsBase = base.filter(r => {
+    if(!matchesSelectedSet(r.comprador, sComprador)) return false;
+    if(!matchesSelectedSet(r.empresa, sEmpresa)) return false;
+    if(!matchesSelectedSet(r.nivel1, sNivel1)) return false;
+    if(!matchesSelectedSet(r.nivel2, sNivel2)) return false;
+    if(!matchesSelectedSet(r.nivel3, sNivel3)) return false;
+    if(!matchesSelectedSet(r.nivel4, sNivel4)) return false;
+    if(busca && !r.produtoBusca.includes(busca)) return false;
+    return true;
+  });
+
+  filteredRows = aplicarTipoVendaSegmentada(rowsBase, fOferta).filter(r => {
+    if(fMargem === 'Negativo' && r.margem >= 0) return false;
+    if(fMargem === 'Baixa' && !(r.margem >= 0 && r.margem < 10)) return false;
+    if(fMargem === 'Saudavel' && !(r.margem >= 10)) return false;
+    return true;
+  });
+
+  const sorters = {
+    venda_desc:(a,b)=>b.venda-a.venda,
+    margem_asc:(a,b)=>a.margem-b.margem,
+    particip_desc:(a,b)=>b.particip-a.particip,
+    lucro_asc:(a,b)=>a.lucro-b.lucro
+  };
+  filteredRows.sort(sorters[ordem] || sorters.venda_desc);
+
+  if(fTop === 'Top100') filteredRows = filteredRows.slice(0,100);
+  if(fTop === 'Top300') filteredRows = filteredRows.slice(0,300);
+  if(fTop === 'Criticos') filteredRows = filteredRows.filter(r => r.margem < 10);
+
+  recalcularParticipacao(filteredRows);
+  invalidateDerivedData();
+  markAllViewsDirty();
+  updateActiveFilterChips();
+  clearFiltersDirty();
+  refreshExportHub();
+  renderVisibleTab();
+}
+
+function getAbcRows(){
+  if(dataCache.abcRows) return dataCache.abcRows;
+  const rows = [...filteredRows].sort((a,b)=> (Number(b.venda)||0) - (Number(a.venda)||0));
+  const totalVenda = rows.reduce((s,x)=>s + (Number(x.venda) || 0), 0);
+  let acumulado = 0;
+  dataCache.abcRows = rows.map(row => {
+    const venda = Number(row.venda) || 0;
+    const participVendaPct = totalVenda ? (venda / totalVenda * 100) : 0;
+    const acumuladoAntes = totalVenda ? (acumulado / totalVenda * 100) : 0;
+    let curvaABC = 'C';
+    if(acumuladoAntes < 70) curvaABC = 'A';
+    else if(acumuladoAntes < 90) curvaABC = 'B';
+    acumulado += venda;
+    const acumuladoPct = totalVenda ? (acumulado / totalVenda * 100) : 0;
+    return {
+      ...row,
+      curvaABC,
+      participVendaPct,
+      acumuladoPct
+    };
+  });
+  return dataCache.abcRows;
+}
+
+function getAbcResumo(){
+  if(dataCache.abcResumo) return dataCache.abcResumo;
+  const abcRows = getAbcRows();
+  const grupos = {
+    A: abcRows.filter(x => x.curvaABC === 'A'),
+    B: abcRows.filter(x => x.curvaABC === 'B'),
+    C: abcRows.filter(x => x.curvaABC === 'C')
+  };
+  const totalVenda = abcRows.reduce((s,x)=>s + (Number(x.venda) || 0), 0);
+  dataCache.abcResumo = {
+    rows: abcRows,
+    grupos,
+    totalVenda,
+    vendaA: grupos.A.reduce((s,x)=>s + (Number(x.venda) || 0), 0),
+    vendaB: grupos.B.reduce((s,x)=>s + (Number(x.venda) || 0), 0),
+    vendaC: grupos.C.reduce((s,x)=>s + (Number(x.venda) || 0), 0)
+  };
+  return dataCache.abcResumo;
+}
+
+function tagAcao(acao){
+  if(acao === 'Corrigir agora') return '<span class="tag neg">CORRIGIR AGORA</span>';
+  if(acao === 'Prioridade alta') return '<span class="tag low">PRIORIDADE ALTA</span>';
+  if(acao === 'Revisar oferta') return '<span class="tag offer">REVISAR OFERTA</span>';
+  if(acao === 'Revisar cadastro') return '<span class="tag normal">REVISAR CADASTRO</span>';
+  return '<span class="tag ok">MONITORAR</span>';
+}
+
+function getOpportunityRows(){
+  if(!margemIdealDisponivel) return [];
+  if(dataCache.oppRows) return dataCache.oppRows;
+  dataCache.oppRows = getAbcRows().map(row => {
+    const margemAtual = Number(row.margem) || 0;
+    const margemIdeal = (row.margemIdeal === null || row.margemIdeal === undefined || row.margemIdeal === '') ? null : (Number(row.margemIdeal) || 0);
+    const gapMargem = margemIdeal === null ? 0 : Math.max(margemIdeal - margemAtual, 0);
+    const venda = Number(row.venda) || 0;
+    const ganhoPotencial = venda * (gapMargem / 100);
+    let acao = 'Monitorar';
+    if(gapMargem >= 3 && row.oferta) acao = 'Revisar oferta';
+    else if(gapMargem >= 4 && row.curvaABC === 'A') acao = 'Corrigir agora';
+    else if(gapMargem >= 2 && (row.curvaABC === 'A' || row.curvaABC === 'B')) acao = 'Prioridade alta';
+    else if(gapMargem >= 8) acao = 'Revisar cadastro';
+    return {
+      ...row,
+      gapMargem,
+      ganhoPotencial,
+      acao
+    };
+  }).filter(x => x.gapMargem > 0.00001).sort((a,b) => (Number(b.ganhoPotencial)||0) - (Number(a.ganhoPotencial)||0) || (Number(b.venda)||0) - (Number(a.venda)||0));
+  return dataCache.oppRows;
+}
+
+function aggregateOpportunity(rows, field){
+  const map = new Map();
+  rows.forEach(x => {
+    const key = String(x[field] || 'Não informado').trim() || 'Não informado';
+    if(!map.has(key)) map.set(key, {grupo:key, itens:0, venda:0, lucro:0, ganhoPotencial:0});
+    const g = map.get(key);
+    g.itens += 1;
+    g.venda += Number(x.venda) || 0;
+    g.lucro += Number(x.lucro) || 0;
+    g.ganhoPotencial += Number(x.ganhoPotencial) || 0;
+  });
+  return [...map.values()].map(g => ({
+    ...g,
+    margemAtual: g.venda ? (g.lucro / g.venda * 100) : 0,
+    margemProjetada: g.venda ? ((g.lucro + g.ganhoPotencial) / g.venda * 100) : 0,
+    gapMedio: g.venda ? (g.ganhoPotencial / g.venda * 100) : 0
+  })).sort((a,b) => (Number(b.ganhoPotencial)||0) - (Number(a.ganhoPotencial)||0));
+}
+
+function getOpportunityResumo(){
+  if(dataCache.oppResumo) return dataCache.oppResumo;
+  const rows = getOpportunityRows();
+  const compradores = aggregateOpportunity(rows, 'comprador');
+  const niveis = aggregateOpportunity(rows, 'nivel3');
+  const lojas = aggregateOpportunity(rows, 'empresa');
+  const totalGanho = rows.reduce((s,x) => s + (Number(x.ganhoPotencial) || 0), 0);
+  const curvaA = rows.filter(x => x.curvaABC === 'A');
+  const curvaAB = rows.filter(x => x.curvaABC === 'A' || x.curvaABC === 'B');
+  const oferta = rows.filter(x => x.oferta);
+  dataCache.oppResumo = {
+    rows,
+    compradores,
+    niveis,
+    lojas,
+    totalGanho,
+    curvaA,
+    curvaAB,
+    oferta
+  };
+  return dataCache.oppResumo;
+}
+
+function buildOppAggRowsHtml(rows, labelKey='grupo'){
+  return rows.length ? rows.map(r => `
+    <tr>
+      <td>${esc(r[labelKey] ?? r.grupo)}</td>
+      <td>${r.itens.toLocaleString('pt-BR')}</td>
+      <td>${money(r.venda)}</td>
+      <td>${money(r.lucro)}</td>
+      <td>${pct(r.margemAtual)}</td>
+      <td>${money(r.ganhoPotencial)}</td>
+      <td>${pct(r.margemProjetada)}</td>
+    </tr>
+  `).join('') : '';
+}
+
+function renderOpportunityAnalysis(){
+  const summaryBox = byId('oppSummaryBox');
+  const itemBody = byId('oppItemBody');
+  const buyerBody = byId('oppBuyerBody');
+  const nivelBody = byId('oppNivelBody');
+  const storeBody = byId('oppStoreBody');
+  if(!summaryBox || !itemBody || !buyerBody || !nivelBody || !storeBody) return;
+
+  const setEmptyTables = (msg='Nenhuma oportunidade encontrada para o filtro atual.') => {
+    itemBody.innerHTML = `<tr><td colspan="12" class="note">${msg}</td></tr>`;
+    buyerBody.innerHTML = `<tr><td colspan="7" class="note">${msg}</td></tr>`;
+    nivelBody.innerHTML = `<tr><td colspan="7" class="note">${msg}</td></tr>`;
+    storeBody.innerHTML = `<tr><td colspan="7" class="note">${msg}</td></tr>`;
+    const info = byId('oppItemRenderInfo');
+    if(info) info.textContent = '';
+  };
+
+  if(!margemIdealDisponivel){
+    byId('kOppGanhoTotal').textContent = '-';
+    byId('kOppItensComGanho').textContent = 'Margem ideal não encontrada';
+    byId('kOppCurvaAItens').textContent = '-';
+    byId('kOppCurvaAGanho').textContent = 'Importe a coluna de margem ideal';
+    byId('kOppCurvaABItens').textContent = '-';
+    byId('kOppCurvaABGain').textContent = 'Importe a coluna de margem ideal';
+    byId('kOppOfertaItens').textContent = '-';
+    byId('kOppOfertaGain').textContent = 'Importe a coluna de margem ideal';
+    summaryBox.innerHTML = 'A aba de oportunidade depende da coluna <b>Margem ideal</b> na aba cadastro. Sem essa coluna, o dashboard não consegue calcular o potencial de ganho de margem.';
+    destroyChart('oppBuyer');
+    destroyChart('oppStore');
+    setEmptyTables('A coluna de margem ideal não foi encontrada na aba cadastro.');
+    dirtyViews.oportunidade = false;
+    return;
+  }
+
+  const opp = getOpportunityResumo();
+  const topComprador = opp.compradores[0];
+  const topLoja = opp.lojas[0];
+  const topNivel = opp.niveis[0];
+  byId('kOppGanhoTotal').textContent = money(opp.totalGanho);
+  byId('kOppItensComGanho').textContent = `${opp.rows.length.toLocaleString('pt-BR')} itens com oportunidade`;
+  byId('kOppCurvaAItens').textContent = opp.curvaA.length.toLocaleString('pt-BR');
+  byId('kOppCurvaAGanho').textContent = `${money(opp.curvaA.reduce((s,x)=>s+(Number(x.ganhoPotencial)||0),0))} de ganho potencial`;
+  byId('kOppCurvaABItens').textContent = opp.curvaAB.length.toLocaleString('pt-BR');
+  byId('kOppCurvaABGain').textContent = `${money(opp.curvaAB.reduce((s,x)=>s+(Number(x.ganhoPotencial)||0),0))} de ganho potencial`;
+  byId('kOppOfertaItens').textContent = opp.oferta.length.toLocaleString('pt-BR');
+  byId('kOppOfertaGain').textContent = `${money(opp.oferta.reduce((s,x)=>s+(Number(x.ganhoPotencial)||0),0))} de ganho potencial`;
+
+  summaryBox.innerHTML = opp.rows.length ? `
+    • Ganho potencial total do filtro: <b>${money(opp.totalGanho)}</b><br>
+    • Melhor comprador para atacar agora: <b>${topComprador ? esc(topComprador.grupo) : '-'}</b>${topComprador ? ` com <b>${money(topComprador.ganhoPotencial)}</b> de ganho potencial` : ''}<br>
+    • Loja com maior oportunidade: <b>${topLoja ? esc(topLoja.grupo) : '-'}</b>${topLoja ? ` com <b>${money(topLoja.ganhoPotencial)}</b> de ganho potencial` : ''}<br>
+    • Nível 3 com maior oportunidade: <b>${topNivel ? esc(topNivel.grupo) : '-'}</b>${topNivel ? ` com <b>${money(topNivel.ganhoPotencial)}</b> de ganho potencial` : ''}<br>
+    • Curvas A e B concentram <b>${pct(opp.totalGanho ? (opp.curvaAB.reduce((s,x)=>s+(Number(x.ganhoPotencial)||0),0)/opp.totalGanho*100) : 0)}</b> do ganho potencial mapeado.`
+    : 'Nenhuma oportunidade de ganho foi encontrada no filtro atual. Isso normalmente acontece quando a margem atual já está igual ou acima da margem ideal.';
+
+  destroyChart('oppBuyer');
+  destroyChart('oppStore');
+  if(typeof Chart !== 'undefined' && opp.rows.length){
+    const buyers = opp.compradores.slice(0,10);
+    const stores = opp.lojas.slice(0,10);
+    const buyerCanvas = byId('chartOppBuyer');
+    const storeCanvas = byId('chartOppStore');
+    if(buyerCanvas){
+      charts.oppBuyer = new Chart(buyerCanvas, {
+        type:'bar',
+        data:{labels:buyers.map(x=>truncateLabel(x.grupo, 20)), datasets:[{label:'Ganho potencial', data:buyers.map(x=>x.ganhoPotencial)}]},
+        options:{
+          animation:false,
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{legend:{labels:{color:'#edf4ff'}}, tooltip:{callbacks:{label:(ctx)=>`${ctx.dataset.label}: ${moneyMi(ctx.raw)}`}}, datalabels:{anchor:'end', align:'end', color:'#edf4ff', font:{weight:'700',size:10}, formatter:(value)=>moneyMi(value)}},
+          scales:{x:{ticks:{color:'#9fb0cf'}}, y:{ticks:{color:'#9fb0cf', callback:(v)=>moneyMi(v)}}}
+        }
+      });
+    }
+    if(storeCanvas){
+      charts.oppStore = new Chart(storeCanvas, {
+        type:'bar',
+        data:{labels:stores.map(x=>truncateLabel(x.grupo, 20)), datasets:[{label:'Ganho potencial', data:stores.map(x=>x.ganhoPotencial)}]},
+        options:{
+          animation:false,
+          responsive:true,
+          maintainAspectRatio:false,
+          plugins:{legend:{labels:{color:'#edf4ff'}}, tooltip:{callbacks:{label:(ctx)=>`${ctx.dataset.label}: ${moneyMi(ctx.raw)}`}}, datalabels:{anchor:'end', align:'end', color:'#edf4ff', font:{weight:'700',size:10}, formatter:(value)=>moneyMi(value)}},
+          scales:{x:{ticks:{color:'#9fb0cf'}}, y:{ticks:{color:'#9fb0cf', callback:(v)=>moneyMi(v)}}}
+        }
+      });
+    }
+  }
+
+  scheduleChunkedTableRender(
+    'oppItemBody',
+    opp.rows,
+    x => `<tr>
+      <td>${tagAcao(x.acao)}</td><td>${esc(x.curvaABC)}</td><td>${esc(x.codigo)}</td><td>${esc(x.produto)}</td><td>${esc(x.comprador)}</td><td>${esc(x.empresa)}</td><td>${money(x.venda)}</td><td>${pct(x.margem)}</td><td>${(x.margemIdeal === null || x.margemIdeal === undefined || x.margemIdeal === '') ? '-' : pct(x.margemIdeal)}</td><td>${pct(x.gapMargem)}</td><td>${money(x.ganhoPotencial)}</td><td>${tagTipo(x.oferta)}</td>
+    </tr>`,
+    `<tr><td colspan="12" class="note">Nenhuma oportunidade encontrada para o filtro atual.</td></tr>`,
+    'oppItemRenderInfo',
+    250
+  );
+
+  buyerBody.innerHTML = buildOppAggRowsHtml(opp.compradores.slice(0,50)) || `<tr><td colspan="7" class="note">Nenhuma oportunidade encontrada para o filtro atual.</td></tr>`;
+  nivelBody.innerHTML = buildOppAggRowsHtml(opp.niveis.slice(0,50)) || `<tr><td colspan="7" class="note">Nenhuma oportunidade encontrada para o filtro atual.</td></tr>`;
+  storeBody.innerHTML = buildOppAggRowsHtml(opp.lojas.slice(0,50)) || `<tr><td colspan="7" class="note">Nenhuma oportunidade encontrada para o filtro atual.</td></tr>`;
+  dirtyViews.oportunidade = false;
+}
+
+function exportOpportunityData(){
+  if(!margemIdealDisponivel){
+    showToast('A coluna de margem ideal não foi encontrada. Não há como exportar a oportunidade de margem sem essa informação.');
+    return;
+  }
+  const opp = getOpportunityResumo();
+  if(!opp.rows.length){
+    showToast('Não há oportunidade de margem para exportar no filtro atual.');
+    return;
+  }
+  const itemRows = opp.rows.map(x => ({
+    acao:x.acao,
+    curva_abc:x.curvaABC,
+    codigo:x.codigo,
+    produto:x.produto,
+    comprador:x.comprador,
+    empresa:x.empresa,
+    nivel1:x.nivel1,
+    nivel2:x.nivel2,
+    nivel3:x.nivel3,
+    nivel4:x.nivel4,
+    quantidade:x.quantidade,
+    venda:x.venda,
+    lucro_atual:x.lucro,
+    margem_atual:x.margem,
+    margem_ideal:x.margemIdeal,
+    gap_margem_pp:x.gapMargem,
+    ganho_potencial:x.ganhoPotencial,
+    tipo:x.oferta ? 'OFERTA' : 'NORMAL'
+  }));
+  const aggRows = rows => rows.map(x => ({
+    grupo:x.grupo,
+    itens:x.itens,
+    venda:x.venda,
+    lucro_atual:x.lucro,
+    margem_atual:x.margemAtual,
+    ganho_potencial:x.ganhoPotencial,
+    margem_projetada:x.margemProjetada,
+    gap_medio_pp:x.gapMedio
+  }));
+  createWorkbookPackage({
+    title:'Exportação - oportunidade de margem',
+    subtitle:'Potencial de ganho por item, comprador, nível 3 e loja',
+    filename:'oportunidade_margem_dashboard.xlsx',
+    extraPairs:[
+      ['Itens com oportunidade', itemRows.length.toLocaleString('pt-BR')],
+      ['Ganho potencial total', money(itemRows.reduce((s,x)=>s + (Number(x.ganho_potencial) || 0), 0))]
+    ],
+    sheets:[
+      {name:'Oportunidade_Item', rows:itemRows},
+      {name:'Por_Comprador', rows:aggRows(opp.compradores)},
+      {name:'Por_Nivel3', rows:aggRows(opp.niveis)},
+      {name:'Por_Loja', rows:aggRows(opp.lojas)}
+    ]
+  });
+}
+
+function resumo(){
+  if(currentResumo) return currentResumo;
+  const totalVenda = filteredRows.reduce((s,x)=>s+x.venda,0);
+  const vendaOferta = filteredRows.reduce((s,x)=>s + x.promoVenda, 0);
+  const vendaNormal = totalVenda - vendaOferta;
+  const lucro = filteredRows.reduce((s,x)=>s+x.lucro,0);
+  const neg = filteredRows.filter(x=>x.margem<0);
+  const low = filteredRows.filter(x=>x.margem>=0 && x.margem<10);
+  const ideal15 = margemIdealDisponivel ? filteredRows.filter(x=>x.abaixo15Ideal) : [];
+  const ok = filteredRows.filter(x=>x.margem>=10);
+  const criticosVenda = neg.reduce((s,x)=>s+x.venda,0) + low.reduce((s,x)=>s+x.venda,0);
+  const ideal15Venda = ideal15.reduce((s,x)=>s+x.venda,0);
+  currentResumo = {totalVenda,vendaOferta,vendaNormal,lucro,neg,low,ideal15,ok,criticosVenda,ideal15Venda};
+  return currentResumo;
+}
+function renderKPIs(){
+  const r = currentResumo || resumo();
+  byId('kVenda').textContent = money(r.totalVenda);
+  byId('kLinhas').textContent = `${filteredRows.length.toLocaleString('pt-BR')} produtos retornados`;
+  byId('kOferta').textContent = money(r.vendaOferta);
+  byId('kOfertaPct').textContent = `${num(r.totalVenda ? r.vendaOferta/r.totalVenda*100 : 0)}% da venda`;
+  byId('kNormal').textContent = money(r.vendaNormal);
+  byId('kNormalPct').textContent = `${num(r.totalVenda ? r.vendaNormal/r.totalVenda*100 : 0)}% da venda`;
+  byId('kNegativos').textContent = r.neg.length.toLocaleString('pt-BR');
+  byId('kNegativosVenda').textContent = `${money(r.neg.reduce((s,x)=>s+x.venda,0))} em venda`;
+  byId('kBaixa').textContent = r.low.length.toLocaleString('pt-BR');
+  byId('kBaixaVenda').textContent = `${money(r.low.reduce((s,x)=>s+x.venda,0))} em venda`;
+  byId('kIdeal15').textContent = margemIdealDisponivel ? r.ideal15.length.toLocaleString('pt-BR') : '-';
+  byId('kIdeal15Venda').textContent = margemIdealDisponivel ? `${money(r.ideal15Venda)} em venda` : 'Margem ideal não encontrada';
+  byId('kSaudaveis').textContent = r.ok.length.toLocaleString('pt-BR');
+  byId('kSaudaveisVenda').textContent = `${money(r.ok.reduce((s,x)=>s+x.venda,0))} em venda`;
+  byId('kLucro').textContent = money(r.lucro);
+  byId('kCriticosPct').textContent = pct(r.totalVenda ? r.criticosVenda/r.totalVenda*100 : 0);
+
+  byId('summaryBox').innerHTML = `
+    • Produtos retornados: <b>${filteredRows.length.toLocaleString('pt-BR')}</b><br>
+    • Venda em oferta: <b>${money(r.vendaOferta)}</b> (${num(r.totalVenda ? r.vendaOferta/r.totalVenda*100 : 0)}%)<br>
+    • Venda fora de oferta: <b>${money(r.vendaNormal)}</b> (${num(r.totalVenda ? r.vendaNormal/r.totalVenda*100 : 0)}%)<br>
+    • Produtos negativos: <b>${r.neg.length.toLocaleString('pt-BR')}</b><br>
+    • Produtos abaixo de 10%: <b>${r.low.length.toLocaleString('pt-BR')}</b><br>
+    • Itens abaixo de 15% com margem ideal acima de 15%: <b>${margemIdealDisponivel ? r.ideal15.length.toLocaleString('pt-BR') : 'coluna não encontrada na aba cadastro'}</b><br>
+    • Lucro total: <b>${money(r.lucro)}</b>
+  `;
+}
+function destroyChart(name){
+  if(charts[name]) { charts[name].destroy(); charts[name] = null; }
+}
+function renderCharts(){
+  const r = currentResumo || resumo();
+  if(typeof Chart === 'undefined') return;
+  if (window.ChartDataLabels && Chart) { try { Chart.register(ChartDataLabels); } catch(e){} }
+  destroyChart('oferta'); destroyChart('margem'); destroyChart('nivel');
+
+  charts.oferta = new Chart(byId('chartOferta'), {
+    type:'doughnut',
+    data:{
+      labels:['Oferta','Fora de oferta'],
+      datasets:[{data:[r.vendaOferta, r.vendaNormal], borderWidth:0}]
+    },
+    options:{
+      animation:false,
+      parsing:false,
+      responsive:true,
+      maintainAspectRatio:false,
+      plugins:{
+        legend:{labels:{color:'#edf4ff'}},
+        tooltip:{callbacks:{label:(ctx)=>`${ctx.label}: ${moneyMi(ctx.raw)} | ${pct(r.totalVenda ? (ctx.raw/r.totalVenda*100) : 0)}`}},
+        datalabels:{
+          color:'#edf4ff',
+          font:{weight:'700',size:12},
+          formatter:(value,ctx)=>{
+            const total = ctx.chart.data.datasets[0].data.reduce((s,v)=>s+(Number(v)||0),0);
+            const percent = total ? (value/total*100) : 0;
+            return [`${ctx.chart.data.labels[ctx.dataIndex]}`, `${moneyMi(value)}`, `${pct(percent)}`];
+          }
+        }
+      }
+    }
+  });
+
+  charts.margem = new Chart(byId('chartMargem'), {
+    type:'bar',
+    data:{
+      labels:['Negativo','Abaixo de 10%','Saudável'],
+      datasets:[{label:'Qtd produtos', data:[r.neg.length, r.low.length, r.ok.length]}]
+    },
+    options:{
+      animation:false,
+      responsive:true,
+      maintainAspectRatio:false,
+      plugins:{
+        legend:{labels:{color:'#edf4ff'}},
+        tooltip:{callbacks:{label:(ctx)=>`${ctx.dataset.label}: ${ctx.raw.toLocaleString('pt-BR')} | ${pct(filteredRows.length ? (ctx.raw/filteredRows.length*100) : 0)}`}},
+        datalabels:{
+          anchor:'end',
+          align:'end',
+          offset:2,
+          color:'#edf4ff',
+          font:{weight:'700',size:11},
+          formatter:(value)=>`${value.toLocaleString('pt-BR')} | ${pct(filteredRows.length ? (value/filteredRows.length*100) : 0)}`
+        }
+      },
+      scales:{x:{ticks:{color:'#9fb0cf'}},y:{ticks:{color:'#9fb0cf'}}}
+    }
+  });
+
+  const map = new Map();
+  filteredRows.forEach(x=>{
+    const k = x.nivel3 || x.comprador || 'Sem grupo';
+    map.set(k, (map.get(k)||0) + x.venda);
+  });
+  const top = [...map.entries()].sort((a,b)=>b[1]-a[1]).slice(0,10);
+  charts.nivel = new Chart(byId('chartNivel'), {
+    type:'bar',
+    data:{labels:top.map(x=>truncateLabel(x[0], 20)),datasets:[{label:'Venda',data:top.map(x=>x[1])}]},
+    options:{
+      animation:false,
+      responsive:true,
+      maintainAspectRatio:false,
+      indexAxis:'y',
+      plugins:{
+        legend:{labels:{color:'#edf4ff'}},
+        tooltip:{callbacks:{label:(ctx)=>`${ctx.dataset.label}: ${moneyMi(ctx.raw)} | ${pct(r.totalVenda ? (ctx.raw/r.totalVenda*100) : 0)}`}},
+        datalabels:{
+          anchor:'end',
+          align:'right',
+          clamp:true,
+          color:'#edf4ff',
+          font:{weight:'700',size:11},
+          formatter:(value)=>`${moneyMi(value)} | ${pct(r.totalVenda ? (value/r.totalVenda*100) : 0)}`
+        }
+      },
+      scales:{x:{ticks:{color:'#9fb0cf', callback:(v)=>moneyMi(v)}},y:{ticks:{color:'#9fb0cf'}}}
+    }
+  });
+}
+function linhaHtml(x, ofertaExtra=false){
+  return `<tr>
+    <td>${esc(x.codigo)}</td>
+    <td>${esc(x.produto)}</td>
+    <td>${esc(x.comprador)}</td>
+    <td>${esc(x.empresa)}</td>
+    <td>${esc(x.nivel1)}</td>
+    <td>${esc(x.nivel2)}</td>
+    <td>${esc(x.nivel3)}</td>
+    <td>${esc(x.nivel4)}</td>
+    <td>${num(x.quantidade)}</td>
+    <td>${money(x.venda)}</td>
+    ${ofertaExtra ? `<td>${money(x.promoVenda)}</td>` : ``}
+    <td>${money(x.lucro)}</td>
+    <td>${pct(x.margem)}</td>
+    <td>${tagTipo(x.oferta)}</td>
+    <td>${pct(x.particip*100)}</td>
+    ${ofertaExtra ? `` : `<td>${money(x.promoVenda)}</td><td>${tagStatus(x.margem)}</td><td>${tagTipo(x.oferta)}</td>`}
+  </tr>`;
+}
+function renderAbcAnalysis(){
+  const summaryBox = byId('abcSummaryBox');
+  const body = byId('abcBody');
+  if(!summaryBox || !body) return;
+
+  const abc = getAbcResumo();
+  const vendaTotal = abc.totalVenda || 0;
+  const qtdA = abc.grupos.A.length;
+  const qtdB = abc.grupos.B.length;
+  const qtdC = abc.grupos.C.length;
+
+  const elAItens = byId('kCurvaAItens');
+  const elAVenda = byId('kCurvaAVenda');
+  const elBItens = byId('kCurvaBItens');
+  const elBVenda = byId('kCurvaBVenda');
+  const elCItens = byId('kCurvaCItens');
+  const elCVenda = byId('kCurvaCVenda');
+  if(elAItens) elAItens.textContent = qtdA.toLocaleString('pt-BR');
+  if(elAVenda) elAVenda.textContent = `${money(abc.vendaA)} em venda`;
+  if(elBItens) elBItens.textContent = qtdB.toLocaleString('pt-BR');
+  if(elBVenda) elBVenda.textContent = `${money(abc.vendaB)} em venda`;
+  if(elCItens) elCItens.textContent = qtdC.toLocaleString('pt-BR');
+  if(elCVenda) elCVenda.textContent = `${money(abc.vendaC)} em venda`;
+
+  summaryBox.innerHTML = `
+    • Critério da Curva A: <b>até 70% da venda acumulada</b><br>
+    • Critério da Curva B: <b>de 70% até 90% da venda acumulada</b><br>
+    • Critério da Curva C: <b>restante da venda acumulada</b><br>
+    • Curva A: <b>${qtdA.toLocaleString('pt-BR')}</b> itens | <b>${money(abc.vendaA)}</b> (${pct(vendaTotal ? (abc.vendaA/vendaTotal*100) : 0)})<br>
+    • Curva B: <b>${qtdB.toLocaleString('pt-BR')}</b> itens | <b>${money(abc.vendaB)}</b> (${pct(vendaTotal ? (abc.vendaB/vendaTotal*100) : 0)})<br>
+    • Curva C: <b>${qtdC.toLocaleString('pt-BR')}</b> itens | <b>${money(abc.vendaC)}</b> (${pct(vendaTotal ? (abc.vendaC/vendaTotal*100) : 0)})
+  `;
+
+  destroyChart('abc');
+  const canvas = byId('chartCurvaABC');
+  if(canvas){
+    charts.abc = new Chart(canvas, {
+      type:'bar',
+      data:{
+        labels:['Curva A','Curva B','Curva C'],
+        datasets:[{label:'Venda', data:[abc.vendaA, abc.vendaB, abc.vendaC]}]
+      },
+      options:{
+        animation:false,
+        responsive:true,
+        maintainAspectRatio:false,
+        plugins:{
+          legend:{labels:{color:'#edf4ff'}},
+          tooltip:{callbacks:{label:(ctx)=>`${ctx.dataset.label}: ${moneyMi(ctx.raw)} | ${pct(vendaTotal ? (ctx.raw/vendaTotal*100) : 0)}`}},
+          datalabels:{
+            anchor:'end',
+            align:'end',
+            color:'#edf4ff',
+            font:{weight:'700',size:11},
+            formatter:(value)=>`${moneyMi(value)} | ${pct(vendaTotal ? (value/vendaTotal*100) : 0)}`
+          }
+        },
+        scales:{x:{ticks:{color:'#9fb0cf'}},y:{ticks:{color:'#9fb0cf'}}}
+      }
+    });
+  }
+
+  scheduleChunkedTableRender(
+    'abcBody',
+    abc.rows,
+    x => `<tr>
+      <td><span class="tag ${x.curvaABC === 'A' ? 'ok' : (x.curvaABC === 'B' ? 'offer' : 'normal')}">CURVA ${esc(x.curvaABC)}</span></td>
+      <td>${esc(x.codigo)}</td><td>${esc(x.produto)}</td><td>${esc(x.comprador)}</td><td>${esc(x.empresa)}</td><td>${esc(x.nivel1)}</td><td>${esc(x.nivel2)}</td><td>${esc(x.nivel3)}</td><td>${esc(x.nivel4)}</td>
+      <td>${num(x.quantidade)}</td><td>${money(x.venda)}</td><td>${money(x.lucro)}</td><td>${pct(x.margem)}</td><td>${pct(x.participVendaPct)}</td><td>${pct(x.acumuladoPct)}</td><td>${tagTipo(x.oferta)}</td>
+    </tr>`,
+    `<tr><td colspan="16" class="note">Nenhum item encontrado para classificar na curva ABC.</td></tr>`,
+    'abcRenderInfo'
+  );
+  dirtyViews.abc = false;
+}
+
+function renderTabelas(){
+  const neg = filteredRows.filter(x=>x.margem<0);
+  const oferta = filteredRows.filter(x=>x.oferta);
+
+  scheduleChunkedTableRender(
+    'negBody',
+    neg,
+    x => `<tr>
+      <td>${esc(x.codigo)}</td><td>${esc(x.produto)}</td><td>${esc(x.comprador)}</td><td>${esc(x.empresa)}</td><td>${esc(x.nivel1)}</td><td>${esc(x.nivel2)}</td><td>${esc(x.nivel3)}</td><td>${esc(x.nivel4)}</td>
+      <td>${num(x.quantidade)}</td><td>${money(x.venda)}</td><td>${money(x.lucro)}</td><td>${pct(x.margem)}</td><td>${tagTipo(x.oferta)}</td><td>${pct(x.particip*100)}</td>
+    </tr>`,
+    `<tr><td colspan="14" class="note">Nenhum produto negativo para o filtro aplicado.</td></tr>`,
+    null,
+    180
+  );
+
+  scheduleChunkedTableRender(
+    'offerBody',
+    oferta,
+    x => `<tr>
+      <td>${esc(x.codigo)}</td><td>${esc(x.produto)}</td><td>${esc(x.comprador)}</td><td>${esc(x.empresa)}</td><td>${esc(x.nivel1)}</td><td>${esc(x.nivel2)}</td><td>${esc(x.nivel3)}</td><td>${esc(x.nivel4)}</td>
+      <td>${num(x.quantidade)}</td><td>${money(x.venda)}</td><td>${money(x.promoVenda)}</td><td>${money(x.lucro)}</td><td>${pct(x.margem)}</td><td>${pct(x.particip*100)}</td>
+    </tr>`,
+    `<tr><td colspan="14" class="note">Nenhum produto em oferta para o filtro aplicado.</td></tr>`,
+    null,
+    180
+  );
+
+  scheduleChunkedTableRender(
+    'lineBody',
+    filteredRows,
+    x => `<tr>
+      <td>${esc(x.codigo)}</td><td>${esc(x.produto)}</td><td>${esc(x.comprador)}</td><td>${esc(x.empresa)}</td><td>${esc(x.nivel1)}</td><td>${esc(x.nivel2)}</td><td>${esc(x.nivel3)}</td><td>${esc(x.nivel4)}</td>
+      <td>${num(x.quantidade)}</td><td>${money(x.venda)}</td><td>${money(x.lucro)}</td><td>${pct(x.margem)}</td><td>${tagTipo(x.oferta)}</td><td>${money(x.promoVenda)}</td><td>${pct(x.particip*100)}</td><td>${tagStatus(x.margem)}</td><td>${tagTipo(x.oferta)}</td>
+    </tr>`,
+    `<tr><td colspan="17" class="note">Nenhum produto encontrado para o filtro aplicado.</td></tr>`,
+    'lineRenderInfo'
+  );
+}
+function renderPrincipalView(){
+  renderKPIs();
+  renderCharts();
+  renderTabelas();
+  dirtyViews.principal = false;
+}
+function renderVisibleTab(force=false){
+  requestAnimationFrame(() => {
+    if(currentActiveTab === 'lojas'){
+      if(force || dirtyViews.lojas) renderStoreAnalysis();
+      return;
+    }
+    if(currentActiveTab === 'abc'){
+      if(force || dirtyViews.abc) renderAbcAnalysis();
+      return;
+    }
+    if(currentActiveTab === 'oportunidade'){
+      if(force || dirtyViews.oportunidade) renderOpportunityAnalysis();
+      return;
+    }
+    if(force || dirtyViews.principal) renderPrincipalView();
+  });
+}
+
+let currentKpiRows = [];
+let currentKpiKey = '';
+
+function clamp(n, min, max){
+  return Math.min(Math.max(Number(n) || 0, min), max);
+}
+
+function getOfertaVendaValor(row){
+  const venda = Math.max(Number(row?.venda) || 0, 0);
+  const oferta = Math.max(Number(row?.promoVenda) || 0, 0);
+  return clamp(oferta, 0, venda);
+}
+
+function getForaOfertaVendaValor(row){
+  const venda = Math.max(Number(row?.venda) || 0, 0);
+  return Math.max(venda - getOfertaVendaValor(row), 0);
+}
+
+function getOfertaLucroValor(row){
+  const venda = Math.max(Number(row?.venda) || 0, 0);
+  const lucro = Number(row?.lucro) || 0;
+  const vendaOferta = getOfertaVendaValor(row);
+  return venda > 0 ? (lucro * (vendaOferta / venda)) : 0;
+}
+
+function getForaOfertaLucroValor(row){
+  return (Number(row?.lucro) || 0) - getOfertaLucroValor(row);
+}
+
+function buildSegmentRow(row, tipo){
+  const vendaSegmento = tipo === 'oferta' ? getOfertaVendaValor(row) : getForaOfertaVendaValor(row);
+  if(vendaSegmento <= 0) return null;
+  const vendaOriginal = Math.max(Number(row?.venda) || 0, 0);
+  const qtdOriginal = Math.max(Number(row?.quantidade) || 0, 0);
+  const lucroSegmento = tipo === 'oferta' ? getOfertaLucroValor(row) : getForaOfertaLucroValor(row);
+  const margemSegmento = vendaSegmento ? (lucroSegmento / vendaSegmento * 100) : 0;
+  const proporcao = vendaOriginal > 0 ? (vendaSegmento / vendaOriginal) : 0;
+  return {
+    ...row,
+    quantidade: qtdOriginal * proporcao,
+    venda: vendaSegmento,
+    lucro: lucroSegmento,
+    margem: margemSegmento,
+    promoVenda: tipo === 'oferta' ? vendaSegmento : 0,
+    oferta: tipo === 'oferta',
+    tipoSegmento: tipo,
+    particip: 0
+  };
+}
+
+function buildKpiRowsOferta(){
+  const rows = filteredRows.map(row => buildSegmentRow(row, 'oferta')).filter(Boolean);
+  const totalVenda = rows.reduce((s,x)=>s + (Number(x.venda) || 0), 0);
+  rows.forEach(x => x.particip = totalVenda ? ((Number(x.venda) || 0) / totalVenda) : 0);
+  return rows;
+}
+
+function buildKpiRowsForaOferta(){
+  const rows = filteredRows.map(row => buildSegmentRow(row, 'normal')).filter(Boolean);
+  const totalVenda = rows.reduce((s,x)=>s + (Number(x.venda) || 0), 0);
+  rows.forEach(x => x.particip = totalVenda ? ((Number(x.venda) || 0) / totalVenda) : 0);
+  return rows;
+}
+
+function getKpiDatasetMap(){
+  const r = currentResumo || resumo();
+  const abc = getAbcResumo();
+  return {
+    venda_total:{title:'Venda total', subtitle:'Todos os itens do filtro atual.', rows:[...filteredRows]},
+    venda_oferta:{title:'Venda em oferta', subtitle:'Itens e valores proporcionais considerados apenas na venda em oferta do filtro atual.', rows:buildKpiRowsOferta()},
+    venda_normal:{title:'Venda fora de oferta', subtitle:'Itens e valores proporcionais considerados apenas na venda fora de oferta do filtro atual.', rows:buildKpiRowsForaOferta()},
+    negativos:{title:'Produtos negativos', subtitle:'Itens com margem abaixo de 0%.', rows:r.neg},
+    baixa:{title:'Abaixo de 10%', subtitle:'Itens com margem entre 0% e abaixo de 10%.', rows:r.low},
+    abaixo_15_ideal_maior:{title:'Itens abaixo de 15% com margem ideal acima de 15%', subtitle:margemIdealDisponivel ? 'Itens com margem atual abaixo de 15% e margem ideal maior que 15% na aba cadastro.' : 'A coluna de margem ideal não foi encontrada na aba cadastro da base importada.', rows:r.ideal15},
+    saudaveis:{title:'Saudáveis', subtitle:'Itens com margem maior ou igual a 10%.', rows:r.ok},
+    lucro_total:{title:'Lucro total', subtitle:'Todos os itens do filtro atual, ordenados pelo lucro.', rows:[...filteredRows].sort((a,b)=>b.lucro-a.lucro)},
+    criticos:{title:'Participação dos críticos', subtitle:'Itens críticos: negativos + abaixo de 10%.', rows:[...r.neg, ...r.low]},
+    abc_a:{title:'Curva A de venda', subtitle:'Itens classificados na Curva A: até 70% da venda acumulada do filtro atual.', rows:abc.grupos.A},
+    abc_b:{title:'Curva B de venda', subtitle:'Itens classificados na Curva B: de 70% até 90% da venda acumulada do filtro atual.', rows:abc.grupos.B},
+    abc_c:{title:'Curva C de venda', subtitle:'Itens classificados na Curva C: restante da venda acumulada do filtro atual.', rows:abc.grupos.C}
+  };
+}
+
+function buildOverlayRow(x){
+  return `<tr>
+    <td>${esc(x.codigo)}</td><td>${esc(x.produto)}</td><td>${esc(x.comprador)}</td><td>${esc(x.empresa)}</td><td>${esc(x.nivel1)}</td><td>${esc(x.nivel2)}</td><td>${esc(x.nivel3)}</td><td>${esc(x.nivel4)}</td>
+    <td>${num(x.quantidade)}</td><td>${money(x.venda)}</td><td>${money(x.lucro)}</td><td>${pct(x.margem)}</td><td>${(x.margemIdeal === null || x.margemIdeal === undefined || x.margemIdeal === '') ? '-' : pct(x.margemIdeal)}</td><td>${money(x.promoVenda)}</td><td>${pct((Number(x.particip) || 0) * 100)}</td><td>${tagStatus(x.margem)}</td><td>${tagTipo(x.oferta)}</td>
+  </tr>`;
+}
+
+
+function buildSegmentSimulatorHtml(tipo, vendaAtual, margemAtual){
+  const tipoTexto = tipo === 'venda_oferta' ? 'oferta' : 'sem oferta';
+  const labelMargem = tipo === 'venda_oferta' ? 'Margem em oferta (%)' : 'Margem sem oferta (%)';
+  const inputId = tipo === 'venda_oferta' ? 'metaOfertaInput' : 'metaNormalInput';
+  const resultId = tipo === 'venda_oferta' ? 'resultadoSimulacaoOferta' : 'resultadoSimulacaoNormal';
+  const clickFn = tipo === 'venda_oferta' ? 'simularMetaOferta()' : 'simularMetaNormal()';
+  return `
+    <div class="kpi-stat" style="grid-column:1 / -1">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap">
+        <div style="min-width:240px">
+          <span class="k">Simulador de lucro ${tipoTexto}</span>
+          <div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.45">
+            Informe a margem desejada ${tipoTexto} para projetar o lucro, mantendo fixa apenas a venda ${tipoTexto} atual.
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
+          <div>
+            <div style="font-size:12px;color:var(--muted);margin-bottom:6px">${labelMargem}</div>
+            <input id="${inputId}" type="number" min="-100" max="100" step="0.01" value="${(Number(margemAtual) || 0).toFixed(2)}"
+              style="width:140px;background:#0f1729;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:10px;outline:none">
+          </div>
+          <button class="btn sec" type="button" onclick="${clickFn}">Simular</button>
+        </div>
+      </div>
+      <div id="${resultId}" style="display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:12px;margin-top:14px"></div>
+    </div>
+  `;
+}
+
+function simularMetaSegmento(tipo){
+  if(currentKpiKey !== tipo) return;
+  const isOferta = tipo === 'venda_oferta';
+  const input = byId(isOferta ? 'metaOfertaInput' : 'metaNormalInput');
+  const margemDesejada = input ? Number(input.value) : NaN;
+  if(!isFinite(margemDesejada) || margemDesejada < -100 || margemDesejada > 100){
+    showToast('Informe uma margem válida entre -100 e 100.');
+    return;
+  }
+
+  const rowsSegmento = currentKpiRows.length ? currentKpiRows : (isOferta ? buildKpiRowsOferta() : buildKpiRowsForaOferta());
+  const vendaSegmentoAtual = rowsSegmento.reduce((s,x)=>s + (Number(x.venda)||0), 0);
+  const lucroSegmentoAtual = rowsSegmento.reduce((s,x)=>s + (Number(x.lucro)||0), 0);
+  const lucroProjetadoSegmento = vendaSegmentoAtual * (margemDesejada / 100);
+
+  const vendaTotalAtual = filteredRows.reduce((s,x)=>s + (Number(x.venda)||0), 0);
+  const lucroAtualTotal = filteredRows.reduce((s,x)=>s + (Number(x.lucro)||0), 0);
+  const lucroTotalProjetado = lucroAtualTotal - lucroSegmentoAtual + lucroProjetadoSegmento;
+  const margemProjetadaTotal = vendaTotalAtual ? (lucroTotalProjetado / vendaTotalAtual * 100) : 0;
+
+  const resultId = isOferta ? 'resultadoSimulacaoOferta' : 'resultadoSimulacaoNormal';
+  const vendaLabel = isOferta ? 'Venda em oferta' : 'Venda sem oferta';
+  const lucroLabel = isOferta ? 'Lucro projetado em oferta' : 'Lucro projetado sem oferta';
+  const box = byId(resultId);
+  if(box){
+    box.innerHTML = `
+      <div class="kpi-stat" style="background:rgba(255,255,255,.03)"><span class="k">${vendaLabel}</span><span class="v">${money(vendaSegmentoAtual)}</span></div>
+      <div class="kpi-stat" style="background:rgba(255,255,255,.03)"><span class="k">${lucroLabel}</span><span class="v">${money(lucroProjetadoSegmento)}</span></div>
+      <div class="kpi-stat" style="background:rgba(255,255,255,.03)"><span class="k">Valor da venda total</span><span class="v">${money(vendaTotalAtual)}</span></div>
+      <div class="kpi-stat" style="background:rgba(255,255,255,.03)"><span class="k">Lucro atual total</span><span class="v">${money(lucroAtualTotal)}</span></div>
+      <div class="kpi-stat" style="background:rgba(255,255,255,.03)"><span class="k">Margem projetada total</span><span class="v">${pct(margemProjetadaTotal)}</span><div style="font-size:12px;color:var(--muted);margin-top:6px">Com lucro total projetado de ${money(lucroTotalProjetado)}</div></div>
+    `;
+  }
+}
+
+function simularMetaOferta(){
+  simularMetaSegmento('venda_oferta');
+}
+
+function simularMetaNormal(){
+  simularMetaSegmento('venda_normal');
+}
+
+function renderKpiOverlay(key){
+  const overlay = byId('kpiOverlay');
+  const body = byId('kpiOverlayBody');
+  const title = byId('kpiOverlayTitle');
+  const subtitle = byId('kpiOverlaySubtitle');
+  const summary = byId('kpiOverlaySummary');
+  const cfg = getKpiDatasetMap()[key];
+  if(!cfg){ showToast('Indicador não encontrado.'); return; }
+  if(key === 'abaixo_15_ideal_maior' && !margemIdealDisponivel){
+    showToast('A coluna de margem ideal não foi encontrada na aba CADASTRO da base importada.');
+    return;
+  }
+  const rows = Array.isArray(cfg.rows) ? cfg.rows.slice() : [];
+  if(!rows.length){ showToast('Não há itens para este indicador no filtro atual.'); return; }
+  currentKpiRows = rows;
+  currentKpiKey = key;
+  title.textContent = cfg.title;
+  subtitle.textContent = cfg.subtitle;
+  const venda = rows.reduce((s,x)=>s+(Number(x.venda)||0),0);
+  const lucro = rows.reduce((s,x)=>s+(Number(x.lucro)||0),0);
+  const margem = venda ? (lucro/venda*100) : 0;
+  let summaryHtml = '';
+  if(key === 'venda_oferta'){
+    summaryHtml = `
+      <div class="kpi-stat"><span class="k">Venda em oferta</span><span class="v">${money(venda)}</span></div>
+      <div class="kpi-stat"><span class="k">Lucro em oferta</span><span class="v">${money(lucro)}</span></div>
+      <div class="kpi-stat"><span class="k">Margem média consolidada em oferta</span><span class="v">${pct(margem)}</span></div>
+    `;
+    summaryHtml += buildSegmentSimulatorHtml('venda_oferta', venda, margem);
+  } else if(key === 'venda_normal'){
+    summaryHtml = `
+      <div class="kpi-stat"><span class="k">Venda sem oferta</span><span class="v">${money(venda)}</span></div>
+      <div class="kpi-stat"><span class="k">Lucro sem oferta</span><span class="v">${money(lucro)}</span></div>
+      <div class="kpi-stat"><span class="k">Margem média consolidada sem oferta</span><span class="v">${pct(margem)}</span></div>
+    `;
+    summaryHtml += buildSegmentSimulatorHtml('venda_normal', venda, margem);
+  } else if(key === 'abaixo_15_ideal_maior'){
+    const margemIdealMedia = rows.length ? (rows.reduce((s,x)=>s + (Number(x.margemIdeal) || 0), 0) / rows.length) : 0;
+    summaryHtml = `
+      <div class="kpi-stat"><span class="k">Itens</span><span class="v">${rows.length.toLocaleString('pt-BR')}</span></div>
+      <div class="kpi-stat"><span class="k">Venda</span><span class="v">${money(venda)}</span></div>
+      <div class="kpi-stat"><span class="k">Lucro</span><span class="v">${money(lucro)}</span></div>
+      <div class="kpi-stat"><span class="k">Margem atual média consolidada</span><span class="v">${pct(margem)}</span></div>
+      <div class="kpi-stat"><span class="k">Margem ideal média</span><span class="v">${pct(margemIdealMedia)}</span></div>
+    `;
+  } else {
+    summaryHtml = `
+      <div class="kpi-stat"><span class="k">Itens</span><span class="v">${rows.length.toLocaleString('pt-BR')}</span></div>
+      <div class="kpi-stat"><span class="k">Venda</span><span class="v">${money(venda)}</span></div>
+      <div class="kpi-stat"><span class="k">Lucro</span><span class="v">${money(lucro)}</span></div>
+      <div class="kpi-stat"><span class="k">Margem média consolidada</span><span class="v">${pct(margem)}</span></div>
+    `;
+  }
+  summary.innerHTML = summaryHtml;
+  scheduleChunkedTableRender('kpiOverlayBody', rows, buildOverlayRow, `<tr><td colspan="17" class="note">Nenhum item encontrado.</td></tr>`, 'kpiRenderInfo', 250);
+  overlay.style.display = 'flex';
+  if(key === 'venda_oferta') simularMetaOferta();
+  if(key === 'venda_normal') simularMetaNormal();
+}
+
+function exportCurrentKpiRows(){
+  if(!currentKpiRows.length){ showToast('Não há itens abertos para exportar.'); return; }
+  const rows = currentKpiRows.map(x => ({
+    codigo:x.codigo, produto:x.produto, comprador:x.comprador, empresa:x.empresa,
+    nivel1:x.nivel1, nivel2:x.nivel2, nivel3:x.nivel3, nivel4:x.nivel4,
+    quantidade:x.quantidade, venda:x.venda, lucro:x.lucro, margem:x.margem, margem_ideal:x.margemIdeal,
+    venda_oferta:x.promoVenda, participacao:x.particip, curva_abc:x.curvaABC || '', participacao_venda_pct:x.participVendaPct || '', acumulado_pct:x.acumuladoPct || '', status:x.margem < 0 ? 'NEGATIVO' : (x.margem < 10 ? 'ABAIXO_10' : 'SAUDAVEL'), tipo:x.oferta ? 'OFERTA' : 'NORMAL'
+  }));
+  const nome = `itens_${currentKpiKey || 'indicador'}.xlsx`;
+  createWorkbookPackage({
+    title:'Exportação - itens do indicador',
+    subtitle:`Detalhamento do indicador ${currentKpiKey || 'selecionado'}`,
+    filename:nome,
+    extraPairs:[
+      ['Itens exportados', rows.length.toLocaleString('pt-BR')],
+      ['Venda total', money(rows.reduce((s,x)=>s + (Number(x.venda) || 0), 0))]
+    ],
+    sheets:[{name:'Itens', rows}]
+  });
+}
+
+function exportAbcData(){
+  const abc = getAbcResumo();
+  if(!abc.rows.length){
+    showToast('Não há dados da curva ABC para exportar.');
+    return;
+  }
+
+  const toExportRows = rows => rows.map(x => ({
+    curva_abc:x.curvaABC || '',
+    codigo:x.codigo,
+    produto:x.produto,
+    comprador:x.comprador,
+    empresa:x.empresa,
+    nivel1:x.nivel1,
+    nivel2:x.nivel2,
+    nivel3:x.nivel3,
+    nivel4:x.nivel4,
+    quantidade:x.quantidade,
+    venda:x.venda,
+    lucro:x.lucro,
+    margem:x.margem,
+    margem_ideal:x.margemIdeal,
+    venda_oferta:x.promoVenda,
+    participacao_venda_pct:x.participVendaPct,
+    acumulado_pct:x.acumuladoPct,
+    status:x.margem < 0 ? 'NEGATIVO' : (x.margem < 10 ? 'ABAIXO_10' : 'SAUDAVEL'),
+    tipo:x.oferta ? 'OFERTA' : 'NORMAL'
+  }));
+
+  createWorkbookPackage({
+    title:'Exportação - curva ABC',
+    subtitle:'Itens classificados por participação acumulada de venda',
+    filename:'curva_abc_dashboard.xlsx',
+    extraPairs:[
+      ['Itens classificados', abc.rows.length.toLocaleString('pt-BR')],
+      ['Venda total da curva', money(abc.rows.reduce((s,x)=>s + (Number(x.venda) || 0), 0))]
+    ],
+    sheets:[
+      {name:'Curva_ABC', rows:toExportRows(abc.rows)},
+      {name:'Curva_A', rows:toExportRows(abc.grupos.A)},
+      {name:'Curva_B', rows:toExportRows(abc.grupos.B)},
+      {name:'Curva_C', rows:toExportRows(abc.grupos.C)}
+    ]
+  });
+}
+
+function attachKpiCardEvents(){
+  document.querySelectorAll('.card[data-kpi]').forEach(card => {
+    if(card.dataset.bound === '1') return;
+    card.dataset.bound = '1';
+    card.addEventListener('click', ()=>renderKpiOverlay(card.dataset.kpi));
+  });
+  const closeBtn = byId('closeKpiOverlayBtn');
+  const exportBtn = byId('exportKpiItemsBtn');
+  const overlay = byId('kpiOverlay');
+  if(closeBtn && !closeBtn.dataset.bound){
+    closeBtn.dataset.bound = '1';
+    closeBtn.addEventListener('click', ()=> overlay.style.display = 'none');
+  }
+  if(exportBtn && !exportBtn.dataset.bound){
+    exportBtn.dataset.bound = '1';
+    exportBtn.addEventListener('click', exportCurrentKpiRows);
+  }
+  if(overlay && !overlay.dataset.bound){
+    overlay.dataset.bound = '1';
+    overlay.addEventListener('click', (e)=>{ if(e.target === overlay) overlay.style.display = 'none'; });
+  }
+}
+
+['fOferta','fMargem','fOrdenacao','fTop'].forEach(id=>{
+  byId(id).addEventListener('change', markFiltersDirty);
+});
+byId('searchText').addEventListener('input', markFiltersDirty);
+byId('searchText').addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); aplicarFiltros(); } });
+attachKpiCardEvents();
+attachMultiSelectEvents();
+updateActiveFilterChips();
+
+function resetAllFilters(){
+  MULTI_FILTER_IDS.forEach(id => {
+    pendingMultiSelections[id] = new Set();
+    const search = byId(`${id}Search`);
+    if(search) search.value = '';
+    const list = byId(`${id}List`);
+    if(list){
+      list.querySelectorAll('input[type="checkbox"]').forEach(box => box.checked = false);
+      filterMultiList(id, '');
+    }
+    updateMultiButtonLabel(id);
+  });
+  ['fOferta','fMargem','fTop'].forEach(id=>byId(id).value='Todos');
+  byId('fOrdenacao').value='venda_desc';
+  byId('searchText').value='';
+}
+
+const clearFiltersHandler = ()=>{
+  resetAllFilters();
+  aplicarFiltros();
+};
+
+byId('clearFilters').addEventListener('click', clearFiltersHandler);
+const clearFiltersInline = byId('clearFiltersInline');
+if(clearFiltersInline) clearFiltersInline.addEventListener('click', clearFiltersHandler);
+const applyFiltersBtn = byId('applyFiltersBtn');
+if(applyFiltersBtn) applyFiltersBtn.addEventListener('click', aplicarFiltros);
+const exportAbcBtn = byId('exportAbcDataBtn');
+if(exportAbcBtn && !exportAbcBtn.dataset.bound){
+  exportAbcBtn.dataset.bound = '1';
+  exportAbcBtn.addEventListener('click', exportAbcData);
+}
+
+const exportOppBtn = byId('exportOppDataBtn');
+if(exportOppBtn && !exportOppBtn.dataset.bound){
+  exportOppBtn.dataset.bound = '1';
+  exportOppBtn.addEventListener('click', exportOpportunityData);
+}
+
+byId('exportFiltered').addEventListener('click', exportFilteredData);
+byId('exportNegByBuyer').addEventListener('click', exportNegativeByBuyerData);
+
+
+const exportHubFiltered = byId('exportHubFiltered');
+if(exportHubFiltered) exportHubFiltered.addEventListener('click', exportFilteredData);
+const exportHubNegatives = byId('exportHubNegatives');
+if(exportHubNegatives) exportHubNegatives.addEventListener('click', exportNegativeByBuyerData);
+const exportHubAbc = byId('exportHubAbc');
+if(exportHubAbc) exportHubAbc.addEventListener('click', exportAbcData);
+const exportHubOpp = byId('exportHubOpp');
+if(exportHubOpp) exportHubOpp.addEventListener('click', exportOpportunityData);
+renderImportMeta();
+refreshExportHub();
+
+const fileInputEl = byId('fileInput');
+if(fileInputEl){
+  fileInputEl.addEventListener('click', e => { e.target.value = ''; });
+  fileInputEl.addEventListener('change', e => {
+    const f = e.target.files[0];
+    if(f) carregarWorkbook(f);
+  });
+}
+
+const importTriggerBtn = byId('importTriggerBtn');
+if(importTriggerBtn && fileInputEl){
+  importTriggerBtn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    fileInputEl.click();
+  });
+}
+
+const dz = byId('dropZone');
+if(dz){
+  dz.addEventListener('click', (e) => {
+    if(fileInputEl && e.target !== fileInputEl){
+      fileInputEl.click();
+    }
+  });
+  ['dragenter','dragover'].forEach(evt => dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.add('drag'); }));
+  ['dragleave','drop'].forEach(evt => dz.addEventListener(evt, e => { e.preventDefault(); dz.classList.remove('drag'); }));
+  dz.addEventListener('drop', e => {
+    const f = e.dataTransfer.files[0];
+    if(f) carregarWorkbook(f);
+  });
+}
+
+function setActiveTab(tab){
+  const principal = byId('pagePrincipal');
+  const lojas = byId('pageLojas');
+  const abc = byId('pageCurvaABC');
+  const oportunidade = byId('pageOportunidade');
+  const b1 = byId('tabPrincipalBtn');
+  const b2 = byId('tabLojasBtn');
+  const b3 = byId('tabAbcBtn');
+  const b4 = byId('tabOportunidadeBtn');
+
+  currentActiveTab = tab === 'lojas' || tab === 'abc' || tab === 'oportunidade' ? tab : 'principal';
+
+  principal.style.display = 'none';
+  lojas.style.display = 'none';
+  abc.style.display = 'none';
+  if(oportunidade) oportunidade.style.display = 'none';
+  b1.classList.remove('active');
+  b2.classList.remove('active');
+  b3.classList.remove('active');
+  if(b4) b4.classList.remove('active');
+
+  if(currentActiveTab === 'lojas'){
+    lojas.style.display = 'block';
+    b2.classList.add('active');
+  } else if(currentActiveTab === 'abc'){
+    abc.style.display = 'block';
+    b3.classList.add('active');
+  } else if(currentActiveTab === 'oportunidade'){
+    if(oportunidade) oportunidade.style.display = 'block';
+    if(b4) b4.classList.add('active');
+  } else {
+    principal.style.display = 'block';
+    b1.classList.add('active');
+  }
+
+  renderVisibleTab();
+}
+
+byId('tabPrincipalBtn').addEventListener('click', ()=>setActiveTab('principal'));
+byId('tabLojasBtn').addEventListener('click', ()=>setActiveTab('lojas'));
+byId('tabAbcBtn').addEventListener('click', ()=>setActiveTab('abc'));
+const tabOppBtn = byId('tabOportunidadeBtn');
+if(tabOppBtn) tabOppBtn.addEventListener('click', ()=>setActiveTab('oportunidade'));
+
+function renderStoreAnalysis(){
+  const body = byId('storeBody');
+  if(!body) return;
+
+  const rows = getStoreRowsForViewer();
+
+  scheduleChunkedTableRender(
+    'storeBody',
+    rows,
+    r => `
+    <tr>
+      <td>${r.loja}</td>
+      <td>${money(r.venda)}</td>
+      <td>${money(r.lucro)}</td>
+      <td>${pct(r.margem)}</td>
+      <td>${pct(r.participacao)}</td>
+      <td>${r.itens.toLocaleString('pt-BR')}</td>
+      <td>${money(r.vendaOferta)}</td>
+      <td>${pct(r.ofertaPct)}</td>
+    </tr>
+  `,
+    `<tr><td colspan="8" class="note">Nenhuma loja encontrada para o filtro atual.</td></tr>`,
+    null,
+    120
+  );
+
+  if(charts.lojasAnalise) {
+    charts.lojasAnalise.destroy();
+    charts.lojasAnalise = null;
+  }
+
+  const canvas = byId('chartLojasAnalise');
+  if(canvas && rows.length){
+    charts.lojasAnalise = new Chart(canvas, {
+      type:'bar',
+      data:{
+        labels: rows.slice(0,15).map(r => r.loja),
+        datasets:[
+          {label:'Venda', data: rows.slice(0,15).map(r => r.venda)},
+          {label:'Lucro', data: rows.slice(0,15).map(r => r.lucro)}
+        ]
+      },
+      options:{
+        animation:false,
+        responsive:true,
+        maintainAspectRatio:false,
+        plugins:{legend:{labels:{color:'#edf3ff'}}, tooltip:{callbacks:{label:(ctx)=>`${ctx.dataset.label}: ${moneyMi(ctx.raw)}`}}, datalabels:{color:'#edf4ff', anchor:'end', align:'end', font:{weight:'700',size:10}, formatter:(value,ctx)=>{ if(ctx.dataset.label==='Venda' || ctx.dataset.label==='Lucro') return moneyMi(value); return value; }}},
+        scales:{
+          x:{ticks:{color:'#93a4c4', maxRotation:35, minRotation:0}},
+          y:{ticks:{color:'#93a4c4', callback:(v)=>moneyMi(v)}}
+        }
+      }
+    });
+  }
+  dirtyViews.lojas = false;
+}
+
+
+function getStoreRowsForViewer(){
+  if(currentStoreRows && currentStoreRows.length) return currentStoreRows.slice();
+
+  const totalVenda = filteredRows.reduce((s,x)=>s + (Number(x.venda)||0), 0);
+  const grupos = new Map();
+
+  filteredRows.forEach(x => {
+    const loja = x.empresa || 'Não informado';
+    if(!grupos.has(loja)){
+      grupos.set(loja, { loja, venda:0, lucro:0, itens:0, vendaOferta:0 });
+    }
+    const g = grupos.get(loja);
+    g.venda += Number(x.venda)||0;
+    g.lucro += Number(x.lucro)||0;
+    g.itens += 1;
+    g.vendaOferta += Number(x.promoVenda)||0;
+  });
+
+  currentStoreRows = [...grupos.values()]
+    .map(g => ({
+      ...g,
+      margem: g.venda ? (g.lucro / g.venda * 100) : 0,
+      participacao: totalVenda ? (g.venda / totalVenda * 100) : 0,
+      ofertaPct: g.venda ? (g.vendaOferta / g.venda * 100) : 0
+    }))
+    .sort((a,b) => b.venda - a.venda);
+
+  return currentStoreRows.slice();
+}
+
+
+function renderStoreViewer(rows){
+  const leftBody = byId('storeBodyViewerLeft');
+  const rightBody = byId('storeBodyViewerRight');
+  const totalRow = byId('storeTotalViewer');
+  const overlay = byId('storeViewerOverlay');
+  if(!leftBody || !rightBody || !overlay) return;
+
+  currentStoreViewerRows = Array.isArray(rows) ? rows.slice() : [];
+
+  const first = rows.slice(0,16);
+  const second = rows.slice(16);
+
+  leftBody.innerHTML = first.length ? first.map(r => {
+    const ticketMedio = (Number(r.itens)||0) ? (Number(r.venda)||0) / (Number(r.itens)||1) : 0;
+    return `
+      <tr>
+        <td>${r.loja}</td>
+        <td>${money(r.venda)}</td>
+        <td>${money(r.lucro)}</td>
+        <td>${pct(r.margem)}</td>
+        <td>${pct(r.participacao)}</td>
+        <td>${r.itens.toLocaleString('pt-BR')}</td>
+        <td>${money(ticketMedio)}</td>
+      </tr>
+    `;
+  }).join('') : `<tr><td colspan="7" class="note">Nenhuma loja encontrada.</td></tr>`;
+
+  rightBody.innerHTML = second.length ? second.map(r => {
+    const ticketMedio = (Number(r.itens)||0) ? (Number(r.venda)||0) / (Number(r.itens)||1) : 0;
+    return `
+      <tr>
+        <td>${r.loja}</td>
+        <td>${money(r.venda)}</td>
+        <td>${money(r.lucro)}</td>
+        <td>${pct(r.margem)}</td>
+        <td>${pct(r.participacao)}</td>
+        <td>${r.itens.toLocaleString('pt-BR')}</td>
+        <td>${money(ticketMedio)}</td>
+      </tr>
+    `;
+  }).join('') : `<tr><td colspan="7" class="note">Sem mais lojas.</td></tr>`;
+
+  const totalVenda = rows.reduce((s,r)=>s + (Number(r.venda)||0), 0);
+  const totalLucro = rows.reduce((s,r)=>s + (Number(r.lucro)||0), 0);
+  const totalItens = rows.reduce((s,r)=>s + (Number(r.itens)||0), 0);
+  const totalOferta = rows.reduce((s,r)=>s + (Number(r.vendaOferta)||0), 0);
+  const margemTotal = totalVenda ? (totalLucro / totalVenda * 100) : 0;
+  const ofertaPctTotal = totalVenda ? (totalOferta / totalVenda * 100) : 0;
+  const ticketMedioTotal = totalItens ? (totalVenda / totalItens) : 0;
+
+  if(totalRow){
+    totalRow.innerHTML = `
+      <div class="viewer-totalcard"><span class="k">Total geral</span><span class="v">${rows.length.toLocaleString('pt-BR')} lojas</span></div>
+      <div class="viewer-totalcard"><span class="k">Venda total</span><span class="v">${money(totalVenda)}</span></div>
+      <div class="viewer-totalcard"><span class="k">Lucro total</span><span class="v">${money(totalLucro)}</span></div>
+      <div class="viewer-totalcard"><span class="k">Margem total</span><span class="v">${pct(margemTotal)}</span></div>
+      <div class="viewer-totalcard"><span class="k">Itens no geral</span><span class="v">${totalItens.toLocaleString('pt-BR')}</span></div>
+      <div class="viewer-totalcard"><span class="k">Venda em oferta</span><span class="v">${money(totalOferta)} (${pct(ofertaPctTotal)})</span></div>
+      <div class="viewer-totalcard"><span class="k">Ticket médio</span><span class="v">${money(ticketMedioTotal)}</span></div>
+    `;
+  }
+
+  overlay.style.display = 'flex';
+}
+
+
+let currentStoreViewerRows = [];
+
+function gerarMensagemAutomaticaLojas(rows){
+  if(!rows || !rows.length){
+    return 'Nenhuma loja encontrada para o filtro atual.';
+  }
+
+  const totalVenda = rows.reduce((s,r)=>s + (Number(r.venda)||0), 0);
+  const totalLucro = rows.reduce((s,r)=>s + (Number(r.lucro)||0), 0);
+  const totalItens = rows.reduce((s,r)=>s + (Number(r.itens)||0), 0);
+  const totalOferta = rows.reduce((s,r)=>s + (Number(r.vendaOferta)||0), 0);
+  const margemTotal = totalVenda ? (totalLucro / totalVenda * 100) : 0;
+  const ticketMedio = totalItens ? (totalVenda / totalItens) : 0;
+  const ofertaPct = totalVenda ? (totalOferta / totalVenda * 100) : 0;
+
+  const topVenda = rows[0] || null;
+  const piorMargem = [...rows].sort((a,b)=>a.margem - b.margem)[0] || null;
+  const melhorMargem = [...rows].sort((a,b)=>b.margem - a.margem)[0] || null;
+  const top3 = rows.slice(0,3);
+
+  const data = new Date();
+  data.setDate(data.getDate() - 1);
+  const dataFmt = data.toLocaleDateString('pt-BR');
+
+  const sep = '━━━━━━━━━━━━━━━━━━';
+
+  const linhasTop3 = top3.map((r, i) => {
+    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : '🥉';
+    return [
+      `${medal} *${r.loja}*`,
+      `   💰 Venda: ${money(r.venda)}`,
+      `   📈 Margem: ${pct(r.margem)}`,
+      `   💵 Lucro: ${money(r.lucro)}`,
+      `   📊 Part.: ${pct(r.participacao)}`
+    ].join('\n');
+  }).join('\n\n');
+
+  return [
+    `📊 *Análise de Lojas — ${dataFmt}*`,
+    sep,
+    ``,
+    `🏪 *${rows.length} lojas analisadas*`,
+    ``,
+    `*Resumo consolidado:*`,
+    ``,
+    `💰 Venda total`,
+    `   ${money(totalVenda)}`,
+    ``,
+    `💵 Lucro total`,
+    `   ${money(totalLucro)}`,
+    ``,
+    `📈 Margem consolidada`,
+    `   ${pct(margemTotal)}`,
+    ``,
+    `🏷️ Venda em oferta`,
+    `   ${money(totalOferta)} _(${pct(ofertaPct)} do total)_`,
+    ``,
+    `🧾 Ticket médio`,
+    `   ${money(ticketMedio)}`,
+    ``,
+    sep,
+    ``,
+    `*🔍 Destaques:*`,
+    ``,
+    topVenda ? `🏆 *Maior venda*\n   ${topVenda.loja}\n   ${money(topVenda.venda)} · Part. ${pct(topVenda.participacao)}` : null,
+    ``,
+    melhorMargem ? `✅ *Melhor margem*\n   ${melhorMargem.loja}\n   ${pct(melhorMargem.margem)}` : null,
+    ``,
+    piorMargem ? `⚠️ *Menor margem*\n   ${piorMargem.loja}\n   ${pct(piorMargem.margem)}` : null,
+    ``,
+    sep,
+    ``,
+    `*🏅 Top 3 lojas por venda:*`,
+    ``,
+    linhasTop3,
+    ``,
+    sep,
+    ``,
+    `💡 _Priorizar acompanhamento das lojas com menor margem e validar o peso das vendas em oferta no resultado consolidado._`
+  ].filter(v => v !== null).join('\n');
+}
+
+function abrirMensagemAutomaticaLojas(){
+  const overlay = byId('storeMessageOverlay');
+  const textarea = byId('storeMessageText');
+  const rows = (currentStoreViewerRows && currentStoreViewerRows.length) ? currentStoreViewerRows : getStoreRowsForViewer();
+  if(!overlay || !textarea) return;
+  textarea.value = gerarMensagemAutomaticaLojas(rows);
+  overlay.style.display = 'flex';
+}
+
+function attachStoreMessageEvents(){
+  const btn = byId('autoMessageBtn');
+  const closeBtn = byId('closeStoreMessageBtn');
+  const copyBtn = byId('copyStoreMessageBtn');
+  const overlay = byId('storeMessageOverlay');
+  const textarea = byId('storeMessageText');
+
+  if(btn && !btn.dataset.bound){
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', ()=>{ const rows = (currentStoreViewerRows && currentStoreViewerRows.length) ? currentStoreViewerRows : getStoreRowsForViewer(); if(!rows.length){ showToast('Não há dados de lojas para gerar mensagem.'); return; } abrirMensagemAutomaticaLojas(); });
+  }
+  if(closeBtn && !closeBtn.dataset.bound){
+    closeBtn.dataset.bound = '1';
+    closeBtn.addEventListener('click', ()=> overlay.style.display = 'none');
+  }
+  if(copyBtn && !copyBtn.dataset.bound){
+    copyBtn.dataset.bound = '1';
+    copyBtn.addEventListener('click', async ()=>{
+      try{
+        await navigator.clipboard.writeText(textarea.value || '');
+        copyBtn.textContent = 'Mensagem copiada';
+        setTimeout(()=> copyBtn.textContent = 'Copiar mensagem', 1800);
+      }catch(err){
+        textarea.select();
+        document.execCommand('copy');
+        copyBtn.textContent = 'Mensagem copiada';
+        setTimeout(()=> copyBtn.textContent = 'Copiar mensagem', 1800);
+      }
+    });
+  }
+  if(overlay && !overlay.dataset.bound){
+    overlay.dataset.bound = '1';
+    overlay.addEventListener('click', (e)=>{
+      if(e.target === overlay) overlay.style.display = 'none';
+    });
+  }
+}
+
+function attachStoreViewerEvents(){
+  const fitBtn = byId('fitStoresBtn');
+  const closeBtn = byId('closeStoreViewer');
+  const overlay = byId('storeViewerOverlay');
+  if(fitBtn && !fitBtn.dataset.bound){
+    fitBtn.dataset.bound = '1';
+    fitBtn.addEventListener('click', () => {
+      const rows = getStoreRowsForViewer();
+      if(!rows.length){ showToast('Não há lojas para exibir no filtro atual.'); return; }
+      renderStoreViewer(rows);
+    });
+  }
+  if(closeBtn && !closeBtn.dataset.bound){
+    closeBtn.dataset.bound = '1';
+    closeBtn.addEventListener('click', () => {
+      overlay.style.display = 'none';
+    });
+  }
+  if(overlay && !overlay.dataset.bound){
+    overlay.dataset.bound = '1';
+    overlay.addEventListener('click', (e) => {
+      if(e.target === overlay) overlay.style.display = 'none';
+    });
+  }
+}
+
+attachStoreViewerEvents();
+attachStoreMessageEvents();
+
+
+function renderStoreCards(rows){
+  const overlay = byId('storeCardsOverlay');
+  const grid = byId('storeCardsGrid');
+  if(!overlay || !grid) return;
+
+  const totalVenda = rows.reduce((s,r)=>s + (Number(r.venda)||0), 0);
+  const totalLucro = rows.reduce((s,r)=>s + (Number(r.lucro)||0), 0);
+  const totalItens = rows.reduce((s,r)=>s + (Number(r.itens)||0), 0);
+
+  let cardsHtml = rows.map(r => `
+    <div class="store-card">
+      <h4>${r.loja}</h4>
+      <div class="store-metric"><span class="k">Venda</span><span class="v">${money(r.venda)}</span></div>
+      <div class="store-metric"><span class="k">Margem</span><span class="v">${pct(r.margem)}</span></div>
+      <div class="store-metric"><span class="k">Lucro</span><span class="v">${money(r.lucro)}</span></div>
+    </div>
+  `).join('');
+
+  cardsHtml += `
+    <div class="store-card" style="background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.04));border-width:2px">
+      <h4>TOTAL GERAL</h4>
+      <div class="store-metric"><span class="k">Venda</span><span class="v">${money(totalVenda)}</span></div>
+      <div class="store-metric"><span class="k">Margem</span><span class="v">${pct(totalVenda ? (totalLucro/totalVenda*100) : 0)}</span></div>
+      <div class="store-metric"><span class="k">Lucro</span><span class="v">${money(totalLucro)}</span></div>
+    </div>
+  `;
+
+  grid.innerHTML = cardsHtml;
+  overlay.style.display = 'flex';
+}
+
+function attachStoreCardsEvents(){
+  const btn = byId('cardsStoresBtn');
+  const closeBtn = byId('closeStoreCards');
+  const overlay = byId('storeCardsOverlay');
+
+  if(btn && !btn.dataset.bound){
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', ()=>{
+      const rows = getStoreRowsForViewer();
+      if(!rows.length){ showToast('Não há lojas para exibir no filtro atual.'); return; }
+      renderStoreCards(rows);
+    });
+  }
+  if(closeBtn && !closeBtn.dataset.bound){
+    closeBtn.dataset.bound = '1';
+    closeBtn.addEventListener('click', ()=> overlay.style.display = 'none');
+  }
+  if(overlay && !overlay.dataset.bound){
+    overlay.dataset.bound = '1';
+    overlay.addEventListener('click', (e)=>{
+      if(e.target === overlay) overlay.style.display = 'none';
+    });
+  }
+}
+
+attachStoreCardsEvents();
+
+
+function atualizarTituloComData(){
+  const el = document.getElementById('tituloRelatorio');
+  if(!el) return;
+
+  const data = new Date();
+  data.setDate(data.getDate() - 1);
+
+  const dataFormatada = data.toLocaleDateString('pt-BR');
+  el.textContent = `Resultado por loja - ${dataFormatada}`;
+}
+
+atualizarTituloComData();
+
+</script>
+</body>
+</html>
