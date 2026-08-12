@@ -290,9 +290,9 @@ atualizarTituloComData();
     <div class="hero">
       <h1>Dashboard Completo de Venda Diária</h1>
       <div class="sub">
-        Cruza automaticamente as abas <b>VENDA</b> e <b>CADASTRO</b> pelo <b>COD_PRODUTO</b>.
-        Se o arquivo trouxer só a aba VENDA, o cadastro é preenchido automaticamente pela
-        <b>base embutida</b> no próprio dashboard (empresa 106, atualizada em tempo de build).
+        Importa a aba <b>VENDA</b> e cruza pelo <b>COD_PRODUTO</b> com a <b>base de cadastro
+        embutida</b> no próprio dashboard (empresa 106). Se a planilha trouxer uma aba
+        CADASTRO, ela é ignorada — só a base embutida é usada.
         Traz filtros por comprador, empresa e níveis 1 a 4, análise de produtos negativos,
         análise de oferta, produtos em linha e gráficos gerenciais.
       </div>
@@ -304,12 +304,12 @@ atualizarTituloComData();
               <div class="upload-mark">📊</div>
               <div>
                 <div class="upload-title">Importação inteligente da base</div>
-                <div class="upload-subtitle">Leitura automática das abas VENDA e CADASTRO com consolidação para dashboard.</div>
+                <div class="upload-subtitle">Leitura automática da aba VENDA, cruzada com a base de cadastro embutida no dashboard.</div>
               </div>
             </div>
 
             <div class="upload-pills">
-              <span class="upload-pill">VENDA + CADASTRO</span>
+              <span class="upload-pill">VENDA + base embutida</span>
               <span class="upload-pill">Leitura automática</span>
               <span class="upload-pill" id="sheetjsImportBadge">SheetJS Pro-ready</span>
             </div>
@@ -429,7 +429,7 @@ atualizarTituloComData();
       <div class="f"><label>Ordenar produtos</label><select id="fOrdenacao"><option value="venda_desc">Maior venda</option><option value="margem_asc">Pior margem</option><option value="particip_desc">Maior participação</option><option value="lucro_asc">Pior lucro</option></select></div>
       <div class="f"><label>Filtro rápido</label><select id="fTop"><option value="Todos">Todos</option><option value="Top100">Top 100 produtos</option><option value="Top300">Top 300 produtos</option><option value="Criticos">Somente críticos</option></select></div>
       <div class="f"><label>Itens de oferta</label><div class="sub" style="padding-top:10px">O dashboard considera oferta quando <b>Promoções Valor Venda &gt; 0</b>.</div></div>
-      <div class="f"><label>Base usada</label><div class="sub" style="padding-top:10px">Aba 1: <b>VENDA</b><br>Aba 2: <b>CADASTRO</b> (opcional — se ausente, usa a base embutida)</div></div>
+      <div class="f"><label>Base usada</label><div class="sub" style="padding-top:10px">Aba: <b>VENDA</b><br>Cadastro: <b>base embutida</b> (aba CADASTRO da planilha, se houver, é ignorada)</div></div>
       <div class="f"><label>Ligação entre abas</label><div class="sub" style="padding-top:10px"><b>COD_PRODUTO</b></div></div>
     </div>
 
@@ -2138,49 +2138,6 @@ function buildHeaderInfoFromRow(rowValues){
   const headers = Array.from({length:maxCol + 1}, (_, idx) => String(rowValues.get(idx) ?? '').trim());
   return { headers };
 }
-function parseCadastroOffline(sheetXml, sharedStrings){
-  let headerInfo = null;
-  let indexes = null;
-  const mapaCad = new Map();
-  parseSheetRowsStream(sheetXml, sharedStrings, (rowIndex, rowInner) => {
-    const rowValues = parseRowCells(rowInner, sharedStrings, null);
-    if(rowIndex === 1){
-      headerInfo = buildHeaderInfoFromRow(rowValues);
-      const headers = headerInfo.headers;
-      indexes = {
-        cCodIdx: getHeaderIndex(headers, ['COD_PRODUTO','Código Produto','Codigo Produto','Cod Produto']),
-        cProdIdx: getHeaderIndex(headers, ['PRODUTO','Produto','Descrição','Descricao']),
-        cCompIdx: getHeaderIndex(headers, ['COMPRADOR','Comprador']),
-        cN1Idx: getHeaderIndex(headers, ['NIVEL1','Nível1','Nivel 1']),
-        cN2Idx: getHeaderIndex(headers, ['NIVEL2','Nível2','Nivel 2']),
-        cN3Idx: getHeaderIndex(headers, ['NIVEL3','Nível3','Nivel 3']),
-        cN4Idx: getHeaderIndex(headers, ['NIVEL4','Nível4','Nivel 4']),
-        cMargemIdealIdx: getHeaderIndex(headers, ['MARGEM_CADASTRO','MARGEM CADASTRADA','Margem Cadastro','Margem cadastrada','Margem ideal','Margem Ideal','Margem ideal cadastro','Margem Ideal Cadastro','Margem ideal cadastrada'])
-      };
-      return;
-    }
-    if(!indexes || indexes.cCodIdx < 0) return;
-    const cod = String(rowValues.get(indexes.cCodIdx) ?? '').trim();
-    if(!cod) return;
-    mapaCad.set(cod, {
-      produtoCad: String(rowValues.get(indexes.cProdIdx) ?? '').trim(),
-      comprador: String(rowValues.get(indexes.cCompIdx) ?? '').trim() || 'Não informado',
-      nivel1: String(rowValues.get(indexes.cN1Idx) ?? '').trim() || 'Sem nível',
-      nivel2: String(rowValues.get(indexes.cN2Idx) ?? '').trim() || 'Sem nível',
-      nivel3: String(rowValues.get(indexes.cN3Idx) ?? '').trim() || 'Sem nível',
-      nivel4: String(rowValues.get(indexes.cN4Idx) ?? '').trim() || 'Sem nível',
-      margemIdeal: indexes.cMargemIdealIdx >= 0 ? toNumber(rowValues.get(indexes.cMargemIdealIdx)) : null
-    });
-  });
-  if(!headerInfo || !indexes) throw new Error('A aba de CADASTRO/PREÇO está vazia ou fora do layout esperado.');
-  return {
-    headers: headerInfo.headers,
-    indexes,
-    mapaCad,
-    margemIdealDisponivel: indexes.cMargemIdealIdx >= 0,
-    margemIdealHeaderEncontrado: indexes.cMargemIdealIdx >= 0 ? headerInfo.headers[indexes.cMargemIdealIdx] : ''
-  };
-}
 function parseVendaOffline(sheetXml, sharedStrings, mapaCad){
   let vendaHeaders = null;
   let vendaIndexes = null;
@@ -2254,19 +2211,12 @@ async function parseWorkbookOffline(arrayBuffer){
   const meta = parseWorkbookMetaFromEntries(entries);
   const vendaSheet = findSheetMetaByAliases(meta, ['VENDA','BASE VENDA','DADOS VENDA']) || meta.sheets[0];
   if(!vendaSheet || !vendaSheet.path) throw new Error('Não foi possível localizar a aba de VENDA.');
-  const cadSheetExplicito = findSheetMetaByAliases(meta, ['CADASTRO','BASE CADASTRO','PRECO','BASE PREÇO','MARGEM CADASTRADA']) || (meta.sheets.length > 1 ? meta.sheets[1] : null);
-  const usarCadastroEmbutido = !cadSheetExplicito || !cadSheetExplicito.path;
   const sharedStrings = parseSharedStringsXml(bytesToText(entries['xl/sharedStrings.xml']));
-  let cadastro;
-  if(usarCadastroEmbutido){
-    cadastro = {
-      mapaCad: getCadastroEmbutidoMap(),
-      margemIdealDisponivel: true,
-      margemIdealHeaderEncontrado: `Base embutida (empresa ${CADASTRO_EMBUTIDO_META.empresa}, ${CADASTRO_EMBUTIDO_META.total.toLocaleString('pt-BR')} produtos, gerada em ${CADASTRO_EMBUTIDO_META.gerado})`
-    };
-  }else{
-    cadastro = parseCadastroOffline(bytesToText(entries[cadSheetExplicito.path]), sharedStrings);
-  }
+  const cadastro = {
+    mapaCad: getCadastroEmbutidoMap(),
+    margemIdealDisponivel: true,
+    margemIdealHeaderEncontrado: `Base embutida (empresa ${CADASTRO_EMBUTIDO_META.empresa}, ${CADASTRO_EMBUTIDO_META.total.toLocaleString('pt-BR')} produtos, gerada em ${CADASTRO_EMBUTIDO_META.gerado})`
+  };
   const venda = parseVendaOffline(bytesToText(entries[vendaSheet.path]), sharedStrings, cadastro.mapaCad);
   return {
     SheetNames: meta.sheetNames,
@@ -2276,7 +2226,7 @@ async function parseWorkbookOffline(arrayBuffer){
       baseDetalhada: venda.baseDetalhada,
       margemIdealDisponivel: cadastro.margemIdealDisponivel,
       margemIdealHeaderEncontrado: cadastro.margemIdealHeaderEncontrado,
-      usouCadastroEmbutido: usarCadastroEmbutido
+      usouCadastroEmbutido: true
     }
   };
 }
@@ -2359,8 +2309,7 @@ function carregarWorkbook(file){
         if(!vendaSheet){
           throw new Error('Não foi possível localizar a aba de VENDA.');
         }
-        const cadSheetExplicito = findSheetByAliases(wb, ['CADASTRO','BASE CADASTRO','PRECO','BASE PRECO','BASE PREÇO']) || (wb.SheetNames.length > 1 ? wb.Sheets[wb.SheetNames[1]] : null);
-        usouCadastroEmbutido = !cadSheetExplicito;
+        usouCadastroEmbutido = true;
 
         setImportProgress(42);
         const vendaMatrix = getSheetMatrix(vendaSheet);
@@ -2371,50 +2320,9 @@ function carregarWorkbook(file){
         const vendaHeaders = (vendaMatrix[0] || []).map(h => String(h ?? '').trim());
         const vendaRows = vendaMatrix.slice(1);
 
-        let mapaCad;
-        if(usouCadastroEmbutido){
-          mapaCad = getCadastroEmbutidoMap();
-          margemIdealDisponivel = true;
-          margemIdealHeaderEncontrado = `Base embutida (empresa ${CADASTRO_EMBUTIDO_META.empresa}, ${CADASTRO_EMBUTIDO_META.total.toLocaleString('pt-BR')} produtos, gerada em ${CADASTRO_EMBUTIDO_META.gerado})`;
-        }else{
-          const cadMatrix = getSheetMatrix(cadSheetExplicito);
-          if(cadMatrix.length < 2){
-            throw new Error('A aba de CADASTRO/PREÇO está vazia ou fora do layout esperado.');
-          }
-          const cadHeaders = (cadMatrix[0] || []).map(h => String(h ?? '').trim());
-          const cadRows = cadMatrix.slice(1);
-
-          const cCodIdx = getHeaderIndex(cadHeaders, ['COD_PRODUTO','Código Produto','Codigo Produto','Cod Produto']);
-          const cProdIdx = getHeaderIndex(cadHeaders, ['PRODUTO','Produto','Descrição','Descricao']);
-          const cCompIdx = getHeaderIndex(cadHeaders, ['COMPRADOR','Comprador']);
-          const cN1Idx = getHeaderIndex(cadHeaders, ['NIVEL1','Nível1','Nivel 1']);
-          const cN2Idx = getHeaderIndex(cadHeaders, ['NIVEL2','Nível2','Nivel 2']);
-          const cN3Idx = getHeaderIndex(cadHeaders, ['NIVEL3','Nível3','Nivel 3']);
-          const cN4Idx = getHeaderIndex(cadHeaders, ['NIVEL4','Nível4','Nivel 4']);
-          const cMargemIdealIdx = getHeaderIndex(cadHeaders, ['MARGEM_CADASTRO','MARGEM CADASTRADA','Margem Cadastro','Margem cadastrada','Margem ideal','Margem Ideal','Margem ideal cadastro','Margem Ideal Cadastro','Margem ideal cadastrada']);
-
-          if(cCodIdx < 0){
-            throw new Error('Campos obrigatórios não encontrados: Cadastro: COD_PRODUTO');
-          }
-
-          margemIdealDisponivel = cMargemIdealIdx >= 0;
-          margemIdealHeaderEncontrado = cMargemIdealIdx >= 0 ? cadHeaders[cMargemIdealIdx] : '';
-
-          mapaCad = new Map();
-          cadRows.forEach(row => {
-            const cod = String(getRowValue(row, cCodIdx) ?? '').trim();
-            if(!cod) return;
-            mapaCad.set(cod, {
-              produtoCad: String(getRowValue(row, cProdIdx) ?? '').trim(),
-              comprador: String(getRowValue(row, cCompIdx) ?? '').trim() || 'Não informado',
-              nivel1: String(getRowValue(row, cN1Idx) ?? '').trim() || 'Sem nível',
-              nivel2: String(getRowValue(row, cN2Idx) ?? '').trim() || 'Sem nível',
-              nivel3: String(getRowValue(row, cN3Idx) ?? '').trim() || 'Sem nível',
-              nivel4: String(getRowValue(row, cN4Idx) ?? '').trim() || 'Sem nível',
-              margemIdeal: cMargemIdealIdx >= 0 ? toNumber(getRowValue(row, cMargemIdealIdx)) : null
-            });
-          });
-        }
+        const mapaCad = getCadastroEmbutidoMap();
+        margemIdealDisponivel = true;
+        margemIdealHeaderEncontrado = `Base embutida (empresa ${CADASTRO_EMBUTIDO_META.empresa}, ${CADASTRO_EMBUTIDO_META.total.toLocaleString('pt-BR')} produtos, gerada em ${CADASTRO_EMBUTIDO_META.gerado})`;
 
         const vCodIdx = getHeaderIndex(vendaHeaders, ['Código Produto','Codigo Produto','COD_PRODUTO','Cod Produto']);
         const vProdEmpIdx = getHeaderIndex(vendaHeaders, ['Produto : Empresa','Produto Empresa','Produto']);
@@ -2505,14 +2413,12 @@ function carregarWorkbook(file){
       setImportProgress(100);
       aplicarFiltros();
       const successMode = wb && wb.__offline ? 'Modo offline .xlsx' : getSheetJSImportMode();
-      const cadastroNota = usouCadastroEmbutido
-        ? ` Cadastro preenchido pela <b>base embutida</b> (empresa ${CADASTRO_EMBUTIDO_META.empresa}, gerada em ${CADASTRO_EMBUTIDO_META.gerado}) — nenhuma aba CADASTRO foi encontrada no arquivo.`
-        : '';
+      const cadastroNota = ` Cadastro preenchido pela <b>base embutida</b> (empresa ${CADASTRO_EMBUTIDO_META.empresa}, gerada em ${CADASTRO_EMBUTIDO_META.gerado}) — qualquer aba CADASTRO enviada na planilha é ignorada.`;
       setImportState('success', `<b>${esc(file.name)}</b> importado com sucesso. ${rawBaseCount.toLocaleString('pt-BR')} linhas lidas e ${base.length.toLocaleString('pt-BR')} linhas consolidadas. <span class="status-pill">${esc(successMode)}</span>${cadastroNota}`);
     }catch(err){
       console.error(err);
       setImportProgress(100);
-      setImportState('error', 'Erro ao ler a planilha: ' + esc(err && err.message ? err.message : 'verifique se as abas VENDA e CADASTRO estão no formato esperado.'));
+      setImportState('error', 'Erro ao ler a planilha: ' + esc(err && err.message ? err.message : 'verifique se a aba VENDA está no formato esperado.'));
     }
   };
   reader.onerror = () => {
